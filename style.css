@@ -299,3 +299,19 @@ dialog.pin-dlg::backdrop { background: rgba(0,0,0,.55); }
 .pin-dlg #pinIn { font-size: 22px; letter-spacing: .3em; text-align: center; }
 .f .req { color: var(--warn); font-style: normal; }
 .f input.bad { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 6%, var(--input)); }
+
+/* Balances */
+.bal-num { text-align: right; line-height: 1.1; }
+.bal-num b { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ok); }
+.bal-num span { display: block; font-size: 11px; color: var(--muted); }
+.bal-num.neg b { color: var(--warn); }
+.bal-item .when span { display: block; }
+@media (max-width: 640px) { .seg button { font-size: 12.5px; padding: 9px 2px; } .seg .cnt { margin-left: 2px; padding: 0 5px; } }
+table.g .bal { position: sticky; left: 0; z-index: 2; background: var(--surface); width: 48px; min-width: 48px; max-width: 48px; padding: 0 8px 0 4px; text-align: right; font-variant-numeric: tabular-nums; font-size: 12.5px; font-weight: 650; color: var(--ok); border-bottom: 1px solid var(--line); }
+table.g .bal.neg { color: var(--warn); }
+table.g thead .bal { z-index: 4; color: var(--muted); font-size: 11px; top: 0; }
+table.g .name { left: 48px; }
+table.g tr.grp .bal { background: var(--group); }
+table.g tr.tot .bal { z-index: 3; }
+tbody tr:not(.grp):not(.tot):hover .bal { background: var(--chip); }
+.bal-key { color: var(--ok); font-size: 11.5px; }

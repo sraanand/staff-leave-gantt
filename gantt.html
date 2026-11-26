@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Staff Leave Gantt</title>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <div class="top">
@@ -44,21 +44,23 @@
     <span><i class="sw wk"></i>Sunday</span>
     <span><i class="sw hol"></i>Public holiday</span>
     <span><i class="sw td"></i>Today</span>
+    <span><b class="bal-key">Bal.</b> leave balance today</span>
   </div>
 </main>
 
-<script src="config.js?v=6"></script>
-<script src="data.js?v=6"></script>
-<script src="shared.js?v=6"></script>
+<script src="config.js?v=7"></script>
+<script src="data.js?v=7"></script>
+<script src="shared.js?v=7"></script>
 <script>
 initTheme();
 const $ = id => document.getElementById(id);
 const TODAY = toISO(new Date());
 const DOW = ["S","M","T","W","T","F","S"];
 const MONTHS_LONG = ["January","February","March","April","May","June","July","August","September","October","November","December"];
-let leaves = [];
+let leaves = [], allRows = [];
 function prep(rows) {
-  leaves = (rows || []).filter(r => leaveDays(r) != null);
+  allRows = rows || [];
+  leaves = allRows.filter(r => leaveDays(r) != null);
   leaves.forEach(r => { r._s = effStart(r) || "9999"; r.dept = r.dept || "Not given"; });
 }
 prep(Store.cached());
@@ -110,7 +112,7 @@ function render() {
   const cls = s => { const c = []; if (HOLIDAYS[s]) c.push("hol"); else if (isSunday(s)) c.push("wk"); if (s === TODAY) c.push("today"); return c.join(" "); };
   const tip = s => `${fmt(s)}${HOLIDAYS[s] ? " · " + HOLIDAYS[s] : ""}`;
 
-  let h = "<thead><tr><th class='name' rowspan='3'></th>";
+  let h = "<thead><tr><th class='bal' rowspan='3' title='Leave balance today'>Bal.</th><th class='name' rowspan='3'></th>";
   for (let i = 0; i < days.length;) {
     let n = 0; while (i + n < days.length && days[i + n].slice(0, 7) === days[i].slice(0, 7)) n++;
     const d = fromISO(days[i]);
@@ -123,14 +125,15 @@ function render() {
 
   const away = days.map(() => 0);
   groups.forEach(([g, ppl]) => {
-    if (grouped) h += `<tr class='grp'><th class='name'>${esc(g)}</th><td colspan='${days.length}'></td></tr>`;
+    if (grouped) h += `<tr class='grp'><th class='bal'></th><th class='name'>${esc(g)}</th><td colspan='${days.length}'></td></tr>`;
     ppl.forEach(p => {
       const st = days.map(s => {
         let v = "", t = null;
         for (const r of p.leaves) if (s >= r._s && s <= r.to) { if (r.approved) { v = "l"; t = r; break; } if (!v) { v = "p"; t = r; } }
         return [v, t];
       });
-      h += `<tr><th class='name' title='${esc(p.name)} · ${esc(p.id)} · ${esc(p.dept)}'>${esc(p.name)}</th>`;
+      const bi = p.id ? balanceOf(p.id, allRows, TODAY) : null;
+      h += `<tr><td class='bal${bi && bi.bal < 0 ? " neg" : ""}' title='${bi ? `Balance today ${fmtBal(bi.bal)} days${bi.booked ? `, ${fmtBal(bi.booked)} booked ahead` : ""}` : "No balance on file"}'>${bi ? fmtBal(bi.bal) : "–"}</td><th class='name' title='${esc(p.name)} · ${esc(p.id)} · ${esc(p.dept)}'>${esc(p.name)}</th>`;
       st.forEach(([v, r], k) => {
         if (v) away[k]++;
         const s = v && st[k - 1]?.[0] !== v ? " s" : "", e = v && st[k + 1]?.[0] !== v ? " e" : "";
@@ -141,7 +144,7 @@ function render() {
     });
   });
   const peak = Math.max(0, ...away);
-  h += "<tr class='tot'><th class='name'>Away</th>" + days.map((s, k) => {
+  h += "<tr class='tot'><th class='bal'></th><th class='name'>Away</th>" + days.map((s, k) => {
     const n = away[k], heat = !n ? "" : n >= peak * 0.8 ? "h3" : n >= peak * 0.45 ? "h2" : "h1";
     return `<td class='day ${cls(s)} ${heat}' title='${fmt(s)}: ${n} away'>${n || ""}</td>`;
   }).join("") + "</tr></tbody>";

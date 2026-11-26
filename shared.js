@@ -83,13 +83,13 @@ const Store = {
   cached() {
     try {
       const c = JSON.parse(LS.get(CACHE_KEY));
-      if (c) { if (c.holidays?.length) setHolidays(c.holidays); return (c.rows || []).filter(r => String(r.name || "").trim()); }
+      if (c) { if (c.holidays?.length) setHolidays(c.holidays); if (c.balances) BALANCES = c.balances; return (c.rows || []).filter(r => String(r.name || "").trim()); }
     } catch (e) {}
     return REMOTE ? null : (window.SEED_LEAVES || []).map((r, i) => ({ ...r, uid: r.uid || `s-${r.id}-${r.from}-${i}` }));
   },
-  keep(rows, holidays) {
+  keep(rows, holidays, balances) {
     let old = {}; try { old = JSON.parse(LS.get(CACHE_KEY)) || {}; } catch (e) {}
-    LS.set(CACHE_KEY, JSON.stringify({ rows, holidays: holidays || old.holidays || [] }));
+    LS.set(CACHE_KEY, JSON.stringify({ rows, holidays: holidays || old.holidays || [], balances: balances || old.balances || [] }));
   },
   async refresh() {
     if (!REMOTE) return Store.cached();
@@ -97,7 +97,11 @@ const Store = {
     const rows = (r.leaves || []).map(fromExcel).filter(x => x.uid && x.name);
     const holidays = (r.holidays || []).map(h => ({ date: xlDate(h["Date"]), name: h["Holiday"], tentative: /^yes$/i.test(h["Tentative"] || "") })).filter(h => h.date);
     if (holidays.length) setHolidays(holidays);
-    Store.keep(rows, holidays);
+    BALANCES = (r.balances || []).map(b => ({
+      id: String(b["Emp No"] ?? "").trim(), name: String(b["Name"] || "").replace(/\s+/g, " ").trim(),
+      dept: String(b["Department"] || "").trim(), bal: parseFloat(b["Balance"]) || 0, asOf: xlDate(b["As of"]) || "2026-10-31"
+    })).filter(b => b.id);
+    Store.keep(rows, holidays, BALANCES);
     return rows;
   },
   async upsert(row, rows) {
@@ -109,6 +113,34 @@ const Store = {
     Store.keep(rows);
   }
 };
+
+// ---- Leave balances ----
+// Balance today = balance on the "As of" date + 2.5 at every month-end after it (up to today)
+//                 - approved leave days taken after the "As of" date (up to today).
+// Approved leave still to come is reported separately as "booked".
+let BALANCES = [];
+const ACCRUAL = 2.5;
+const overlapDays = (r, a, b) => {
+  const s = effStart(r); if (!s) return 0;
+  const from = s > a ? s : a, to = r.to < b ? r.to : b;
+  return to >= from ? daysBetween(from, to) + 1 : 0;
+};
+function balanceOf(id, rows, today = toISO(new Date())) {
+  const b = BALANCES.find(x => x.id === String(id).trim()); if (!b) return null;
+  const a = fromISO(b.asOf);
+  let m = new Date(a.getFullYear(), a.getMonth() + 1, 0);
+  if (toISO(m) <= b.asOf) m = new Date(a.getFullYear(), a.getMonth() + 2, 0);
+  let accrued = 0;
+  for (; toISO(m) <= today; m = new Date(m.getFullYear(), m.getMonth() + 2, 0)) accrued += ACCRUAL;
+  const after = toISO(addDays(a, 1)), tomorrow = toISO(addDays(fromISO(today), 1));
+  let used = 0, booked = 0;
+  rows.filter(r => r.approved && String(r.id).trim() === b.id && validRange(r)).forEach(r => {
+    used += overlapDays(r, after, today);
+    booked += overlapDays(r, tomorrow > after ? tomorrow : after, "9999-12-31");
+  });
+  return { bal: b.bal + accrued - used, opening: b.bal, asOf: b.asOf, accrued, used, booked };
+}
+const fmtBal = n => (Math.round(n * 2) / 2).toString();
 
 const uid = () => "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Staff Leave</title>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <div class="top">
@@ -24,6 +24,7 @@
   <div class="seg" id="views" role="tablist">
     <button data-v="today" role="tab"><span class="long">On leave </span><span class="cap">today</span> <span class="cnt" id="cToday"></span></button>
     <button data-v="pending" role="tab">Pending<span class="long"> approval</span> <span class="cnt" id="cPending"></span></button>
+    <button data-v="bal" role="tab">Balance<span class="long">s</span></button>
     <button data-v="all" role="tab">All<span class="long"> leave</span></button>
   </div>
 
@@ -111,9 +112,9 @@
 <datalist id="deptList"></datalist>
 <datalist id="nameList"></datalist>
 
-<script src="config.js?v=6"></script>
-<script src="data.js?v=6"></script>
-<script src="shared.js?v=6"></script>
+<script src="config.js?v=7"></script>
+<script src="data.js?v=7"></script>
+<script src="shared.js?v=7"></script>
 <script>
 initTheme();
 const $ = id => document.getElementById(id);
@@ -179,6 +180,7 @@ function render() {
   $("cPending").classList.toggle("alert", pending.length > 0);
 
   let list, meta;
+  if (view === "bal") return renderBalances(q, dep);
   if (view === "today") {
     list = today.sort((a, b) => a.to < b.to ? -1 : 1);
     meta = `${list.length} ${list.length === 1 ? "person" : "people"} away on ${dDay(TODAY)}`;
@@ -195,6 +197,26 @@ function render() {
 
   const empty = { today: "Nobody is on leave today.", pending: "Nothing waiting for approval. 👍", all: "No leave matches these filters." }[view];
   $("items").innerHTML = list.map(item).join("") || `<div class="empty">${empty}</div>`;
+}
+
+function renderBalances(q, dep) {
+  const latestDept = {};
+  rows.slice().sort((a, b) => (a.from || "") < (b.from || "") ? -1 : 1).forEach(r => { if (r.id && r.dept) latestDept[r.id] = r.dept; });
+  const list = BALANCES.map(b => ({ ...b, dept: b.dept || latestDept[b.id] || "", info: balanceOf(b.id, rows, TODAY) }))
+    .filter(b => (!dep || b.dept === dep) && (!q || `${b.id} ${b.name}`.toLowerCase().includes(q)))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const asOf = BALANCES[0]?.asOf;
+  $("meta").textContent = BALANCES.length
+    ? `${list.length} staff · balance today = ${asOf ? fmt(asOf) : "opening"} balance + ${ACCRUAL} at each month-end since − approved leave taken since`
+    : "No balances loaded yet.";
+  $("items").innerHTML = list.map(b => {
+    const i = b.info, low = i.bal < 0 || i.bal - i.booked < 0;
+    return `<div class="item bal-item" data-bal="${esc(b.id)}" tabindex="0">
+      <div class="who"><b>${esc(b.name)}</b><span>${esc([b.id, b.dept].filter(Boolean).join(" · "))}</span></div>
+      <div class="when"><span>${i.used ? `${fmtBal(i.used)} taken since ${fmt(i.asOf).replace(/ \d{4}$/, "")}` : ""}${i.used && i.booked ? " · " : ""}${i.booked ? `${fmtBal(i.booked)} booked ahead` : ""}</span></div>
+      <div class="state"><div class="bal-num${low ? " neg" : ""}"><b>${fmtBal(i.bal)}</b><span>days</span></div></div>
+    </div>`;
+  }).join("") || `<div class="empty">No staff match these filters.</div>`;
 }
 
 function item(r) {
@@ -215,6 +237,7 @@ $("views").addEventListener("click", e => { const b = e.target.closest("button")
 ["q", "fDept", "fRange", "rFrom", "rTo"].forEach(id => $(id).addEventListener("input", render));
 $("items").addEventListener("click", e => {
   const it = e.target.closest(".item"); if (!it) return;
+  if (it.dataset.bal) { $("q").value = it.dataset.bal; view = "all"; $("fRange").value = "any"; render(); return; }
   const r = rows.find(x => x.uid === it.dataset.u);
   if (e.target.closest("[data-approve]")) {
     r.approved = true; render();
@@ -279,6 +302,11 @@ function updateDays() {
   const key = F.id.value.trim() || F.name.value.trim().toLowerCase();
   const clash = rows.find(x => x !== editing && key && (x.id === key || x.name.toLowerCase() === key) && validISO(x.to) && x.from <= to && x.to >= from);
   if (clash) txt += `. ⚠ This overlaps another leave for this person (${range(clash)}).`;
+  const bi = F.id.value.trim() && balanceOf(F.id.value.trim(), rows.filter(x => x !== editing), TODAY);
+  if (bi) {
+    const left = bi.bal - bi.booked - (n || 0);
+    txt += `. Balance today ${fmtBal(bi.bal)} days${bi.booked ? `, ${fmtBal(bi.booked)} already booked` : ""}` + (left < 0 ? ` — ⚠ this leave goes ${fmtBal(-left)} days over.` : `, ${fmtBal(left)} left after this leave.`);
+  }
   el.textContent = txt;
 }
 function closeEditor(force) {
