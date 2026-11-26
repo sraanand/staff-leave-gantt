@@ -297,3 +297,5 @@ dialog.pin-dlg::backdrop { background: rgba(0,0,0,.55); }
 .pin-dlg p { margin: 0; color: var(--muted); font-size: 14px; }
 .pin-dlg i { font-weight: 400; font-style: normal; }
 .pin-dlg #pinIn { font-size: 22px; letter-spacing: .3em; text-align: center; }
+.f .req { color: var(--warn); font-style: normal; }
+.f input.bad { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 6%, var(--input)); }

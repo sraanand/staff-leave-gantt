@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Staff Leave</title>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <div class="top">
@@ -59,13 +59,13 @@
     </div>
     <div class="sheet-body">
       <div class="row2">
-        <label class="f"><span>Employee no.</span><input id="fId" inputmode="numeric" autocomplete="off" placeholder="e.g. 5150"></label>
-        <label class="f"><span>Department</span><input id="fDeptIn" list="deptList" autocomplete="off" placeholder="e.g. Production"></label>
+        <label class="f"><span>Employee no. <em class="req">*</em></span><input id="fId" inputmode="numeric" autocomplete="off" placeholder="e.g. 5150"></label>
+        <label class="f"><span>Department <em class="req">*</em></span><input id="fDeptIn" list="deptList" autocomplete="off" placeholder="e.g. Production"></label>
       </div>
-      <label class="f"><span>Employee name</span><input id="fName" list="nameList" autocomplete="off" placeholder="Start typing a name"></label>
+      <label class="f"><span>Employee name <em class="req">*</em></span><input id="fName" list="nameList" autocomplete="off" placeholder="Start typing a name"></label>
       <div class="row2">
-        <label class="f"><span>First day away</span><input type="date" id="fFrom"></label>
-        <label class="f"><span>Last day away</span><input type="date" id="fTo"></label>
+        <label class="f"><span>First day away <em class="req">*</em></span><input type="date" id="fFrom"></label>
+        <label class="f"><span>Last day away <em class="req">*</em></span><input type="date" id="fTo"></label>
       </div>
       <p class="days-line" id="daysLine"></p>
 
@@ -111,9 +111,9 @@
 <datalist id="deptList"></datalist>
 <datalist id="nameList"></datalist>
 
-<script src="config.js?v=5"></script>
-<script src="data.js?v=5"></script>
-<script src="shared.js?v=5"></script>
+<script src="config.js?v=6"></script>
+<script src="data.js?v=6"></script>
+<script src="shared.js?v=6"></script>
 <script>
 initTheme();
 const $ = id => document.getElementById(id);
@@ -291,7 +291,7 @@ $("edForm").addEventListener("input", e => {
   dirty = true;
   if (e.target === F.from && validISO(F.from.value) && (!validISO(F.to.value) || F.to.value < F.from.value)) F.to.value = F.from.value;
   if (e.target === F.id || e.target === F.name) autofill(e.target);
-  if (e.target !== F.approved) $("err").hidden = true;
+  if (e.target !== F.approved) { $("err").hidden = true; e.target.classList.remove("bad"); }
   updateDays();
 });
 function autofill(src) {
@@ -314,9 +314,15 @@ function autofill(src) {
 
 $("edForm").addEventListener("submit", async e => {
   e.preventDefault();
-  const v = { id: F.id.value.trim(), name: F.name.value.trim(), dept: F.dept.value.trim() || "Not given", from: F.from.value, to: F.to.value, approved: F.approved.checked };
-  const problem = !v.name ? "Enter the employee's name." : !validISO(v.from) ? "Pick the first day away." : !validISO(v.to) ? "Pick the last day away." : v.to < v.from ? "The last day is before the first day." : "";
-  if (problem) { $("err").textContent = problem; $("err").hidden = false; return; }
+  const v = { id: F.id.value.trim(), name: F.name.value.trim(), dept: F.dept.value.trim(), from: F.from.value, to: F.to.value, approved: F.approved.checked };
+  const missing = [[!v.id, F.id, "employee no."], [!v.name, F.name, "name"], [!v.dept, F.dept, "department"],
+    [!validISO(v.from), F.from, "first day"], [!validISO(v.to), F.to, "last day"]].filter(m => m[0]);
+  Object.values(F).forEach(el => el.classList.remove("bad"));
+  missing.forEach(m => m[1].classList.add("bad"));
+  const problem = missing.length ? `Fill in the ${missing.map(m => m[2]).join(", ")}.`
+    : v.to < v.from ? "The last day is before the first day."
+    : leaveDays(v) === 0 ? "Every day in this range is a Sunday or holiday, so there's no leave to record." : "";
+  if (problem) { $("err").textContent = problem; $("err").hidden = false; (missing[0]?.[1] || F.to).focus(); return; }
   const r = { ...(editing || { uid: uid() }), ...v };
   setBusy(true);
   try {

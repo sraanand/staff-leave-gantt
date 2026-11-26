@@ -83,7 +83,7 @@ const Store = {
   cached() {
     try {
       const c = JSON.parse(LS.get(CACHE_KEY));
-      if (c) { if (c.holidays?.length) setHolidays(c.holidays); return c.rows; }
+      if (c) { if (c.holidays?.length) setHolidays(c.holidays); return (c.rows || []).filter(r => String(r.name || "").trim()); }
     } catch (e) {}
     return REMOTE ? null : (window.SEED_LEAVES || []).map((r, i) => ({ ...r, uid: r.uid || `s-${r.id}-${r.from}-${i}` }));
   },
