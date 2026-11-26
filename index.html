@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Staff Leave</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <div class="top">
@@ -81,6 +81,7 @@
           <button type="button" class="btn big" id="takePhoto">📷 Take photo</button>
           <button type="button" class="link-btn" id="pickPhoto">or choose a file</button>
         </div>
+        <p id="photoLoading" class="muted" hidden>Loading photo…</p>
         <div id="photoHas" hidden>
           <img id="thumb" alt="Signed approval form" title="Tap to enlarge">
           <div class="photo-actions">
@@ -110,12 +111,14 @@
 <datalist id="deptList"></datalist>
 <datalist id="nameList"></datalist>
 
-<script src="data.js?v=4"></script>
-<script src="shared.js?v=4"></script>
+<script src="config.js?v=5"></script>
+<script src="data.js?v=5"></script>
+<script src="shared.js?v=5"></script>
 <script>
 initTheme();
 const $ = id => document.getElementById(id);
-let rows = Store.load();
+let rows = Store.cached() || [];
+let loaded = !!rows.length;
 const TODAY = toISO(new Date());
 const WD = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 const dShort = s => { const d = fromISO(s); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
@@ -202,7 +205,7 @@ function item(r) {
     : r.approved ? `<span class="pill ok">Approved</span>` : `<button class="pill pend act" data-approve>Approve</button>`;
   return `<div class="item" data-u="${r.uid}" tabindex="0">
     <div class="who"><b>${esc(r.name || "(no name)")}</b><span>${esc([r.id, r.dept].filter(Boolean).join(" · "))}</span></div>
-    <div class="when"><b>${when}</b><span>${sub}${r.doc ? ' · <span title="Signed form attached">📄 form</span>' : ""}</span></div>
+    <div class="when"><b>${when}</b><span>${sub}${r.photo ? ' · <span title="Signed form attached">📄 form</span>' : ""}</span></div>
     <div class="state">${r.approved || bad ? pill : `<span class="pill pend">Pending</span>${pill}`}</div>
   </div>`;
 }
@@ -214,8 +217,10 @@ $("items").addEventListener("click", e => {
   const it = e.target.closest(".item"); if (!it) return;
   const r = rows.find(x => x.uid === it.dataset.u);
   if (e.target.closest("[data-approve]")) {
-    r.approved = true; Store.save(rows); render();
-    toast(`Approved: ${r.name}`, () => { r.approved = false; Store.save(rows); render(); });
+    r.approved = true; render();
+    Store.upsert(r, rows).then(() => toast(`Approved: ${r.name}`, () => {
+      r.approved = false; render(); Store.upsert(r, rows).catch(err => { r.approved = true; render(); toast(err.message); });
+    })).catch(err => { r.approved = false; render(); toast("Not saved: " + err.message); });
     return;
   }
   openEditor(r);
@@ -244,9 +249,14 @@ async function openEditor(r) {
   F.from.value = validISO(r?.from) ? r.from : ""; F.to.value = validISO(r?.to) ? r.to : "";
   F.approved.checked = !!r?.approved;
   $("err").hidden = true;
-  if (r?.doc) { const b = await Docs.get(r.uid).catch(() => null); if (b) setPhoto(b, false); }
   showPhoto(); updateDays();
   $("ed").showModal();
+  if (r?.photo) {
+    $("photoEmpty").hidden = true; $("photoLoading").hidden = false;
+    const b = await Photos.get(r.photo).catch(() => null);
+    $("photoLoading").hidden = true;
+    if (editing === r && !photo.changed) { if (b) setPhoto(b, false); else showPhoto(); }
+  }
   if (!r) setTimeout(() => F.id.focus(), 50);
 }
 function setPhoto(blob, changed = true) {
@@ -307,28 +317,36 @@ $("edForm").addEventListener("submit", async e => {
   const v = { id: F.id.value.trim(), name: F.name.value.trim(), dept: F.dept.value.trim() || "Not given", from: F.from.value, to: F.to.value, approved: F.approved.checked };
   const problem = !v.name ? "Enter the employee's name." : !validISO(v.from) ? "Pick the first day away." : !validISO(v.to) ? "Pick the last day away." : v.to < v.from ? "The last day is before the first day." : "";
   if (problem) { $("err").textContent = problem; $("err").hidden = false; return; }
-  const r = editing || { uid: uid() };
-  Object.assign(r, v);
-  if (photo.changed) {
-    try {
-      if (photo.blob) { await Docs.put(r.uid, photo.blob); r.doc = true; }
-      else { await Docs.del(r.uid); r.doc = false; }
-    } catch (err) { alert("The photo couldn't be stored on this device: " + err.message); }
+  const r = { ...(editing || { uid: uid() }), ...v };
+  setBusy(true);
+  try {
+    if (photo.changed) r.photo = photo.blob ? await Photos.upload(r.uid, photo.blob) : "";
+    await Store.upsert(r, rows);
+  } catch (err) {
+    setBusy(false); $("err").textContent = "Not saved: " + err.message; $("err").hidden = false; return;
   }
-  if (!editing) rows.push(r);
-  Store.save(rows); refreshLists();
+  setBusy(false);
+  if (editing) Object.assign(editing, r); else rows.push(r);
+  Store.keep(rows); refreshLists();
   closeEditor(true);
   if (!editing && view === "today" && !awayToday(r)) view = "all";
   render();
   toast(editing ? `Saved changes for ${r.name}` : `Saved leave for ${r.name}`);
 });
-$("edDelete").addEventListener("click", () => {
+$("edDelete").addEventListener("click", async () => {
   const r = editing;
   if (!confirm(`Delete ${r.name}'s leave (${range(r)})? This can't be undone.`)) return;
-  if (r.doc) Docs.del(r.uid).catch(() => {});
-  rows = rows.filter(x => x !== r); Store.save(rows); refreshLists();
+  setBusy(true);
+  try { await Store.remove(r, rows.filter(x => x !== r)); }
+  catch (err) { setBusy(false); $("err").textContent = "Not deleted: " + err.message; $("err").hidden = false; return; }
+  setBusy(false);
+  rows = rows.filter(x => x !== r); Store.keep(rows); refreshLists();
   closeEditor(true); render(); toast(`Deleted leave for ${r.name}`);
 });
+function setBusy(on) {
+  document.querySelectorAll("#edForm button").forEach(b => b.disabled = on);
+  document.querySelectorAll("#edForm [type=submit]").forEach(b => b.textContent = on ? "Saving…" : "Save");
+}
 $("edCancel").addEventListener("click", () => closeEditor());
 $("edCancel2").addEventListener("click", () => closeEditor());
 $("ed").addEventListener("cancel", e => { e.preventDefault(); closeEditor(); });
@@ -354,6 +372,13 @@ $("imgClose").addEventListener("click", () => $("imgDlg").close());
 
 refreshLists();
 render();
+async function load() {
+  if (!loaded) $("items").innerHTML = `<div class="empty">Loading leave…</div>`;
+  try { rows = await Store.refresh(); loaded = true; refreshLists(); render(); }
+  catch (err) { if (!loaded) $("items").innerHTML = `<div class="empty">${esc(err.message)}</div>`; else toast("Showing saved copy: " + err.message); }
+}
+load();
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("ed").open) load(); });
 </script>
 </body>
 </html>

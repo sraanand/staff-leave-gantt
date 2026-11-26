@@ -1,26 +1,112 @@
-// Shared storage and date helpers for both pages.
-const STORE_KEY = "staffLeave.v1";
+// Shared data layer and date helpers for all pages.
+// The live data is StaffLeave.xlsx in OneDrive, reached through the "Staff Leave API"
+// Power Automate flow (window.API_URL in config.js). Every request carries the team PIN.
+const LS = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+};
+const CACHE_KEY = "staffLeave.cache.v2", PIN_KEY = "staffLeave.pin", WHO_KEY = "staffLeave.who";
+const REMOTE = !!window.API_URL;
+
+// ---- PIN prompt (once per device) ----
+function askPin(message) {
+  return new Promise(resolve => {
+    let d = document.getElementById("pinDlg");
+    if (!d) {
+      d = document.createElement("dialog");
+      d.id = "pinDlg"; d.className = "pin-dlg";
+      d.innerHTML = `<form method="dialog">
+        <h2>Staff Leave</h2>
+        <p id="pinMsg"></p>
+        <label class="f"><span>Team PIN</span><input id="pinIn" inputmode="numeric" autocomplete="off" required></label>
+        <label class="f"><span>Your name <i>(shown in the Excel file as who made changes)</i></span><input id="whoIn" autocomplete="name"></label>
+        <button class="btn primary big" value="ok">Continue</button>
+      </form>`;
+      document.body.appendChild(d);
+      d.addEventListener("cancel", e => e.preventDefault());
+    }
+    d.querySelector("#pinMsg").textContent = message || "Enter the team PIN to see and update staff leave. You only need to do this once on this device.";
+    d.querySelector("#whoIn").value = LS.get(WHO_KEY) || "";
+    d.querySelector("#pinIn").value = "";
+    d.onclose = () => {
+      const pin = d.querySelector("#pinIn").value.trim();
+      LS.set(WHO_KEY, d.querySelector("#whoIn").value.trim());
+      if (!pin) return resolve(askPin(message));
+      LS.set(PIN_KEY, pin); resolve(pin);
+    };
+    d.showModal();
+    setTimeout(() => d.querySelector("#pinIn").focus(), 50);
+  });
+}
+
+// ---- API calls to the Power Automate flow ----
+const Api = {
+  async call(action, extra = {}, asBlob = false) {
+    let pin = LS.get(PIN_KEY) || await askPin();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const res = await fetch(window.API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin, action, ...extra })
+      });
+      if (res.status === 401) { LS.del(PIN_KEY); pin = await askPin("That PIN didn't work. Please check it and try again."); continue; }
+      if (!res.ok) throw new Error(`The leave file couldn't be reached (${res.status}). Try again in a minute.`);
+      return asBlob ? res.blob() : res.headers.get("content-type")?.includes("json") ? res.json() : res.text();
+    }
+    throw new Error("Wrong PIN.");
+  }
+};
+
+// Excel row <-> app row
+const xlDate = v => {
+  if (v == null || v === "") return "";
+  if (typeof v === "number") return candISO(dateCandidates(v)[0]) || "";
+  const s = String(v); if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  if (/^\d+(\.\d+)?$/.test(s)) return candISO(dateCandidates(+s)[0]) || "";
+  return smartRange(s, s).from || "";
+};
+const fromExcel = x => ({
+  uid: String(x["UID"] || "").trim(), id: String(x["Emp No"] ?? "").trim(), name: String(x["Name"] || "").trim(),
+  dept: String(x["Department"] || "").trim(), from: xlDate(x["From"]), to: xlDate(x["To"]),
+  approved: /^(yes|true|1)$/i.test(String(x["Approved"] || "").trim()), photo: String(x["Approval form"] || "").trim(),
+  by: x["Updated by"] || "", at: x["Updated at"] || ""
+});
+const toExcel = r => ({
+  "UID": r.uid, "Emp No": r.id, "Name": r.name, "Department": r.dept || "Not given", "From": r.from, "To": r.to,
+  "Days": leaveDays(r) ?? "", "Approved": r.approved ? "Yes" : "No", "Approval form": r.photo || "",
+  "Updated by": LS.get(WHO_KEY) || "Staff Leave site"
+});
 
 const Store = {
-  load() {
+  // last known data, for instant display while the live copy loads
+  cached() {
     try {
-      const raw = localStorage.getItem(STORE_KEY);
-      if (raw) return JSON.parse(raw);
+      const c = JSON.parse(LS.get(CACHE_KEY));
+      if (c) { if (c.holidays?.length) setHolidays(c.holidays); return c.rows; }
     } catch (e) {}
-    return Store.seed();
+    return REMOTE ? null : (window.SEED_LEAVES || []).map((r, i) => ({ ...r, uid: r.uid || `s-${r.id}-${r.from}-${i}` }));
   },
-  seed() {
-    return window.SEED_LEAVES.map((r, i) => ({ ...r, uid: r.uid || `s-${r.id}-${r.from}-${i}` }));
+  keep(rows, holidays) {
+    let old = {}; try { old = JSON.parse(LS.get(CACHE_KEY)) || {}; } catch (e) {}
+    LS.set(CACHE_KEY, JSON.stringify({ rows, holidays: holidays || old.holidays || [] }));
   },
-  save(rows) {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(rows)); } catch (e) {}
+  async refresh() {
+    if (!REMOTE) return Store.cached();
+    const r = await Api.call("list");
+    const rows = (r.leaves || []).map(fromExcel).filter(x => x.uid && x.name);
+    const holidays = (r.holidays || []).map(h => ({ date: xlDate(h["Date"]), name: h["Holiday"], tentative: /^yes$/i.test(h["Tentative"] || "") })).filter(h => h.date);
+    if (holidays.length) setHolidays(holidays);
+    Store.keep(rows, holidays);
+    return rows;
   },
-  reset() {
-    try { localStorage.removeItem(STORE_KEY); } catch (e) {}
-    return Store.seed();
+  async upsert(row, rows) {
+    if (REMOTE) await Api.call("save", { row: toExcel(row) });
+    Store.keep(rows);
   },
-  isCustom() {
-    try { return !!localStorage.getItem(STORE_KEY); } catch (e) { return false; }
+  async remove(row, rows) {
+    if (REMOTE) await Api.call("delete", { uid: row.uid });
+    Store.keep(rows);
   }
 };
 
@@ -35,7 +121,13 @@ const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 
 const daysBetween = (a, b) => Math.round((fromISO(b) - fromISO(a)) / 86400000);
 // Company calendar: Saturday is a working day, Sunday is off, plus public holidays.
 const HOLIDAYS = {};
-(window.HOLIDAY_LIST || []).forEach(h => { HOLIDAYS[h.date] = h.name + (h.tentative ? " (tentative)" : ""); });
+let HOLIDAY_ROWS = [];
+function setHolidays(list) {
+  Object.keys(HOLIDAYS).forEach(k => delete HOLIDAYS[k]);
+  HOLIDAY_ROWS = list.slice();
+  list.forEach(h => { HOLIDAYS[h.date] = h.name + (h.tentative ? " (tentative)" : ""); });
+}
+setHolidays(window.HOLIDAY_LIST || []);
 const isSunday = s => fromISO(s).getDay() === 0;
 const isOffDay = s => isSunday(s) || !!HOLIDAYS[s];
 const validRange = r => validISO(r.from) && validISO(r.to) && r.to >= r.from;
@@ -126,6 +218,26 @@ const Docs = (() => {
     del: k => tx("readwrite", s => s.delete(k))
   };
 })();
+
+// Photos of signed forms: saved to OneDrive "Approval forms" via the flow, cached on this device
+const blobToBase64 = b => new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = fail; r.readAsDataURL(b); });
+const Photos = {
+  async upload(uidv, blob) {
+    const name = `${uidv}-${Date.now()}.jpg`;
+    if (REMOTE) await Api.call("putPhoto", { name, data: await blobToBase64(blob) });
+    await Docs.put(name, blob).catch(() => {});
+    return name;
+  },
+  async get(name) {
+    if (!name) return null;
+    const cached = await Docs.get(name).catch(() => null);
+    if (cached) return cached;
+    if (!REMOTE) return null;
+    const blob = await Api.call("getPhoto", { name }, true);
+    if (blob && blob.size) await Docs.put(name, blob).catch(() => {});
+    return blob;
+  }
+};
 
 // Shrink a photo to max 1600px JPEG so storage stays small
 function shrinkImage(file, max = 1600) {

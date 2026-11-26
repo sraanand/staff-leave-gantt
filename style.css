@@ -288,3 +288,12 @@ table.g tr.grp .name { font-size: 11.5px; text-transform: uppercase; letter-spac
   table.g .name { min-width: 112px; max-width: 112px; padding: 0 8px; font-size: 12.5px; }
 }
 main.wide table.g { width: 100%; }
+
+/* PIN prompt */
+dialog.pin-dlg { border: 0; border-radius: 14px; padding: 22px; width: min(380px, calc(100vw - 32px)); background: var(--surface); color: var(--ink); box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+dialog.pin-dlg::backdrop { background: rgba(0,0,0,.55); }
+.pin-dlg form { display: flex; flex-direction: column; gap: 14px; }
+.pin-dlg h2 { margin: 0; font-size: 18px; }
+.pin-dlg p { margin: 0; color: var(--muted); font-size: 14px; }
+.pin-dlg i { font-weight: 400; font-style: normal; }
+.pin-dlg #pinIn { font-size: 22px; letter-spacing: .3em; text-align: center; }
