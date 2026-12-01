@@ -9,9 +9,9 @@ A static site for tracking staff leave. No build step and no server, so it runs 
 
 ## Where the data lives
 
-- `data.js` holds the starting data and the 2026–2027 public holidays.
-- Entries saved on the Leave page are stored in **your own browser** (localStorage). Other people won't see them until you publish them: click **Download data.js**, replace `data.js` in this repo with the downloaded file, and commit. **Reset** throws away your browser's edits and reloads `data.js`.
-- **Import Excel/CSV** looks for columns called ID, Name, Department, From and To. If the file has a sheet named "Date Wise" it reads that one. Dates are parsed so that dd/mm, mm/dd, Excel serial numbers and year typos all come out right.
+- **StaffLeave.xlsx** in the owner's OneDrive (`Staff Leave` folder) is the master copy. It has these sheets: **Leaves**, **Holidays**, **Balances** and **Read me**. Photos of signed forms are saved in `Staff Leave/Approval forms`.
+- The site reads and writes that file through the Power Automate flow **Staff Leave API**. Its address is in `config.js`. Every request must include the team PIN, which is not stored in this repo. Each device asks for the PIN once.
+- **Leave balance** = the Balance on the Balances sheet (as of its *As of* date) + 2.5 at each month-end since − approved leave taken since. Upcoming approved leave is shown as "booked ahead".
 
 ## Where the starting data came from
 
