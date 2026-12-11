@@ -339,3 +339,6 @@ table.ledger td.nobal { text-align: left; color: var(--muted); font-style: itali
 table.ledger .joiner { color: var(--accent); font-weight: 600; }
 select#fType { width: 100%; background: var(--input); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 16px; min-height: 44px; color: var(--ink); }
 select#fType.bad { border-color: var(--warn); }
+.form-link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; text-decoration: underline; }
+.od-link { display: inline-block; margin-top: 8px; font-size: 13.5px; font-weight: 600; color: var(--accent); }
+dialog.viewer .od-link { margin: 0 12px 10px 0; }

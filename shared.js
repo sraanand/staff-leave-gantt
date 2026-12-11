@@ -300,14 +300,19 @@ const Docs = (() => {
 
 // Photos of signed forms: saved to OneDrive "Approval forms" via the flow, cached on this device
 const blobToBase64 = b => new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = fail; r.readAsDataURL(b); });
+// The sheet's "Approval form" column holds the photo's OneDrive link (older rows may hold just the file name)
+const PHOTO_FOLDER_URL = window.PHOTO_FOLDER_URL || "";
+const photoName = v => { v = String(v || "").trim(); if (!v) return ""; try { return decodeURIComponent(v.split("?")[0].split("/").pop()); } catch (e) { return v.split("/").pop(); } };
+const photoLink = v => { v = String(v || "").trim(); if (!v) return ""; return /^https?:/i.test(v) ? v : PHOTO_FOLDER_URL ? PHOTO_FOLDER_URL + encodeURIComponent(v) : ""; };
 const Photos = {
   async upload(uidv, blob) {
     const name = `${uidv}-${Date.now()}.jpg`;
     if (REMOTE) await Api.call("putPhoto", { name, data: await blobToBase64(blob) });
     await Docs.put(name, blob).catch(() => {});
-    return name;
+    return photoLink(name) || name;   // stored in the sheet as a link
   },
-  async get(name) {
+  async get(v) {
+    const name = photoName(v);
     if (!name) return null;
     const cached = await Docs.get(name).catch(() => null);
     if (cached) return cached;

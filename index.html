@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Staff Leave</title>
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <div class="top">
@@ -88,6 +88,7 @@
         <p id="photoLoading" class="muted" hidden>Loading photo…</p>
         <div id="photoHas" hidden>
           <img id="thumb" alt="Signed approval form" title="Tap to enlarge">
+          <a id="odLink" class="od-link" target="_blank" rel="noopener" hidden>Open in OneDrive ↗</a>
           <div class="photo-actions">
             <button type="button" class="btn" id="retake">Retake</button>
             <button type="button" class="btn danger" id="rmPhoto">Remove</button>
@@ -109,15 +110,16 @@
 
 <dialog class="viewer" id="imgDlg">
   <img id="bigImg" alt="Signed approval form">
+  <a id="bigOd" class="od-link" target="_blank" rel="noopener" hidden>Open in OneDrive ↗</a>
   <button class="btn" id="imgClose">Close</button>
 </dialog>
 
 <datalist id="deptList"></datalist>
 <datalist id="nameList"></datalist>
 
-<script src="config.js?v=14"></script>
-<script src="data.js?v=14"></script>
-<script src="shared.js?v=14"></script>
+<script src="config.js?v=15"></script>
+<script src="data.js?v=15"></script>
+<script src="shared.js?v=15"></script>
 <script>
 initTheme();
 const $ = id => document.getElementById(id);
@@ -248,7 +250,7 @@ function item(r) {
     : r.approved ? `<span class="pill ok">Approved</span>` : `<button class="pill pend act" data-approve>Approve</button>`;
   return `<div class="item" data-u="${r.uid}" tabindex="0">
     <div class="who"><b>${esc(r.name || "(no name)")}</b><span>${esc([r.id, deptOf(r)].filter(Boolean).join(" · "))}</span></div>
-    <div class="when"><b>${when}</b><span>${r.type ? esc(r.type) + " · " : ""}${sub}${r.photo ? ' · <span title="Signed form attached">📄 form</span>' : ""}</span></div>
+    <div class="when"><b>${when}</b><span>${r.type ? esc(r.type) + " · " : ""}${sub}${r.photo ? ' · <button class="form-link" data-photo title="View the signed approval form">📄 View form</button>' : ""}</span></div>
     <div class="state">${r.approved || bad ? pill : `<span class="pill pend">Pending</span>${pill}`}</div>
   </div>`;
 }
@@ -262,6 +264,7 @@ $("items").addEventListener("click", e => {
   const it = e.target.closest(".item"); if (!it) return;
   if (it.dataset.bal) { $("q").value = it.dataset.bal; view = "all"; $("fRange").value = "any"; render(); return; }
   const r = rows.find(x => x.uid === it.dataset.u);
+  if (e.target.closest("[data-photo]")) { e.stopPropagation(); viewPhoto(r); return; }
   if (e.target.closest("[data-approve]")) {
     r.approved = true; render();
     Store.upsert(r, rows).then(() => toast(`Approved: ${r.name}`, () => {
@@ -303,6 +306,7 @@ async function openEditor(r) {
     const b = await Photos.get(r.photo).catch(() => null);
     $("photoLoading").hidden = true;
     if (editing === r && !photo.changed) { if (b) setPhoto(b, false); else showPhoto(); }
+    const od = photoLink(r.photo); $("odLink").hidden = !od; if (od) $("odLink").href = od;
   }
   if (!r) setTimeout(() => F.id.focus(), 50);
 }
@@ -313,6 +317,7 @@ function setPhoto(blob, changed = true) {
 }
 function showPhoto() {
   $("photoHas").hidden = !photo.blob; $("photoEmpty").hidden = !!photo.blob;
+  if (photo.changed || !photo.blob) $("odLink").hidden = true;
   if (photo.blob) $("thumb").src = photo.url;
 }
 function updateDays() {
@@ -423,8 +428,16 @@ $("takePhoto").addEventListener("click", () => $("cam").click());
 $("retake").addEventListener("click", () => $("cam").click());
 $("pickPhoto").addEventListener("click", () => $("pick").click());
 $("rmPhoto").addEventListener("click", () => { setPhoto(null); dirty = true; });
-$("thumb").addEventListener("click", () => { $("bigImg").src = photo.url; $("imgDlg").showModal(); });
+$("thumb").addEventListener("click", () => { $("bigImg").src = photo.url; $("bigOd").hidden = $("odLink").hidden; $("bigOd").href = $("odLink").href; $("imgDlg").showModal(); });
 $("imgClose").addEventListener("click", () => $("imgDlg").close());
+// Open the signed form straight from the list (works on any device: the photo comes through the flow)
+async function viewPhoto(r) {
+  $("bigImg").removeAttribute("src"); $("bigImg").alt = "Loading photo…";
+  const od = photoLink(r.photo); $("bigOd").hidden = !od; if (od) $("bigOd").href = od;
+  $("imgDlg").showModal();
+  const b = await Photos.get(r.photo).catch(() => null);
+  if (b) $("bigImg").src = URL.createObjectURL(b); else $("bigImg").alt = "Photo not found";
+}
 
 ["addBtn", "fab"].forEach(id => $(id).addEventListener("click", () => openEditor(null)));
 
