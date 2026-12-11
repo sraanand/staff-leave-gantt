@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Staff Leave</title>
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 <div class="top">
@@ -64,6 +64,8 @@
         <label class="f"><span>Department <em class="req">*</em></span><input id="fDeptIn" list="deptList" autocomplete="off" placeholder="e.g. Production"></label>
       </div>
       <label class="f"><span>Employee name <em class="req">*</em></span><input id="fName" list="nameList" autocomplete="off" placeholder="Start typing a name"></label>
+      <label class="f"><span>Type of leave <em class="req">*</em></span>
+        <select id="fType"><option value="">Choose…</option><option>Sick leave</option><option>Personal leave</option><option>Going home leave</option></select></label>
       <div class="row2">
         <label class="f"><span>First day away <em class="req">*</em></span><input type="date" id="fFrom"></label>
         <label class="f"><span>Last day away <em class="req">*</em></span><input type="date" id="fTo"></label>
@@ -112,9 +114,9 @@
 <datalist id="deptList"></datalist>
 <datalist id="nameList"></datalist>
 
-<script src="config.js?v=11"></script>
-<script src="data.js?v=11"></script>
-<script src="shared.js?v=11"></script>
+<script src="config.js?v=12"></script>
+<script src="data.js?v=12"></script>
+<script src="shared.js?v=12"></script>
 <script>
 initTheme();
 const $ = id => document.getElementById(id);
@@ -144,18 +146,20 @@ function directory() {
     if (r.id) byId[r.id] = { name: r.name, dept: r.dept };
     if (r.name) byName[r.name.toLowerCase()] = { id: r.id, dept: r.dept, name: r.name };
   });
+  const histDept = {}; for (const k in byId) histDept[k] = byId[k].dept;
+  if (STAFF.length) { for (const k in byId) delete byId[k]; for (const k in byName) delete byName[k]; }
   staffList().forEach(p => {
-    const dept = byId[p.id]?.dept || (BALANCES.find(b => b.id === p.id) || {}).dept || "";
+    const dept = p.dept || histDept[p.id] || (BALANCES.find(b => b.id === p.id) || {}).dept || "";
     byId[p.id] = { name: p.name, dept };
     byName[p.name.toLowerCase()] = { id: p.id, dept, name: p.name };
   });
   return { byId, byName };
 }
 function refreshLists() {
-  const depts = [...new Set(rows.map(r => r.dept).filter(Boolean))].sort();
+  const depts = [...new Set(rows.map(r => r.dept).concat(staffList().map(p => p.dept)).filter(Boolean))].sort();
   const cur = $("fDept").value;
   $("fDept").innerHTML = `<option value="">All departments</option>` + depts.map(d => `<option${d === cur ? " selected" : ""}>${esc(d)}</option>`).join("");
-  $("deptList").innerHTML = depts.map(d => `<option value="${esc(d)}">`).join("");
+  $("deptList").innerHTML = [...new Set(staffList().map(p => p.dept).filter(Boolean))].sort().map(d => `<option value="${esc(d)}">`).join("") || depts.map(d => `<option value="${esc(d)}">`).join("");
   const { byName } = directory();
   $("nameList").innerHTML = Object.values(byName).sort((a, b) => a.name.localeCompare(b.name))
     .map(p => `<option value="${esc(p.name)}">${esc(p.id)} · ${esc(p.dept)}</option>`).join("");
@@ -205,9 +209,7 @@ function render() {
 }
 
 function renderBalances(q, dep) {
-  const latestDept = {};
-  rows.slice().sort((a, b) => (a.from || "") < (b.from || "") ? -1 : 1).forEach(r => { if (r.id && r.dept) latestDept[r.id] = r.dept; });
-  const list = BALANCES.map(b => ({ ...b, name: staffName(b.id) || b.name, dept: b.dept || latestDept[b.id] || "", L: monthlyLedger(b.id, rows, TODAY) }))
+  const list = staffList().map(p => ({ id: p.id, name: p.name, dept: p.dept || "", L: monthlyLedger(p.id, rows, TODAY) }))
     .filter(b => (!dep || b.dept === dep) && (!q || `${b.id} ${b.name}`.toLowerCase().includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name));
   const asOf = BALANCES[0]?.asOf || "2026-10-31", months = balanceMonths(asOf, TODAY);
@@ -221,10 +223,13 @@ function renderBalances(q, dep) {
     ${months.map(m => `<th colspan="2" class="mon">${m.label}</th>`).join("")}
     <th rowspan="2" class="cur">Current<br>balance</th><th rowspan="2">Booked<br>ahead</th></tr><tr>
     ${months.map(() => `<th>Added</th><th>Taken</th>`).join("")}</tr></thead><tbody>`;
+  const span = 4 + months.length * 2;
   list.forEach(b => {
-    const L = b.L, low = L.current < 0 || L.current - L.booked < 0;
+    const L = b.L;
+    if (!L) { h += `<tr data-bal="${esc(b.id)}"><td class="lname"><b>${esc(b.name)}</b><span>${esc([b.id, b.dept].filter(Boolean).join(" · "))}</span></td><td colspan="${span - 1}" class="nobal">No opening balance on the Balances sheet — add a row for ${esc(b.id)} to track this person</td></tr>`; return; }
+    const low = L.current < 0 || L.current - L.booked < 0;
     h += `<tr data-bal="${esc(b.id)}"><td class="lname"><b>${esc(b.name)}</b><span>${esc([b.id, b.dept].filter(Boolean).join(" · "))}</span></td>
-      <td>${fmtBal(L.opening)}</td><td>${L.adj ? "−" + fmtBal(L.adj) : "–"}</td>
+      <td>${L.source === "joiner" ? `<span class="joiner" title="Joined ${fmt(toISO(addDays(fromISO(L.start), 1)))}">New · 0</span>` : fmtBal(L.opening)}</td><td>${L.adj ? "−" + fmtBal(L.adj) : "–"}</td>
       ${L.months.map(m => `<td class="add">${m.added ? "+" + fmtBal(m.added) : "–"}</td><td class="take">${m.taken ? "−" + fmtBal(m.taken) : "–"}</td>`).join("")}
       <td class="cur${low ? " neg" : ""}"><b>${fmtBal(L.current)}</b></td><td>${f(L.booked)}</td></tr>`;
   });
@@ -239,7 +244,7 @@ function item(r) {
     : r.approved ? `<span class="pill ok">Approved</span>` : `<button class="pill pend act" data-approve>Approve</button>`;
   return `<div class="item" data-u="${r.uid}" tabindex="0">
     <div class="who"><b>${esc(r.name || "(no name)")}</b><span>${esc([r.id, r.dept].filter(Boolean).join(" · "))}</span></div>
-    <div class="when"><b>${when}</b><span>${sub}${r.photo ? ' · <span title="Signed form attached">📄 form</span>' : ""}</span></div>
+    <div class="when"><b>${when}</b><span>${r.type ? esc(r.type) + " · " : ""}${sub}${r.photo ? ' · <span title="Signed form attached">📄 form</span>' : ""}</span></div>
     <div class="state">${r.approved || bad ? pill : `<span class="pill pend">Pending</span>${pill}`}</div>
   </div>`;
 }
@@ -275,7 +280,7 @@ function toast(msg, undo) {
 
 // ---- editor ----
 let editing = null, photo = null, dirty = false, autoFilled = {};
-const F = { id: $("fId"), name: $("fName"), dept: $("fDeptIn"), from: $("fFrom"), to: $("fTo"), approved: $("fApproved") };
+const F = { id: $("fId"), name: $("fName"), dept: $("fDeptIn"), type: $("fType"), from: $("fFrom"), to: $("fTo"), approved: $("fApproved") };
 
 async function openEditor(r) {
   editing = r || null; dirty = false; autoFilled = {};
@@ -285,6 +290,7 @@ async function openEditor(r) {
   F.id.value = r?.id || ""; F.name.value = r?.name || ""; F.dept.value = r?.dept || "";
   F.from.value = validISO(r?.from) ? r.from : ""; F.to.value = validISO(r?.to) ? r.to : "";
   F.approved.checked = !!r?.approved;
+  F.type.value = LEAVE_TYPES.includes(r?.type) ? r.type : "";
   $("err").hidden = true;
   showPhoto(); updateDays();
   $("ed").showModal();
@@ -342,22 +348,22 @@ function autofill(src) {
     const p = byId[F.id.value.trim()];
     if (p) {
       if (!F.name.value || autoFilled.name) { F.name.value = p.name; autoFilled.name = true; }
-      if (!F.dept.value || autoFilled.dept) { F.dept.value = p.dept; autoFilled.dept = true; }
+      if (p.dept) { F.dept.value = p.dept; autoFilled.dept = true; }
     }
   } else {
     autoFilled.name = false;
     const p = byName[F.name.value.trim().toLowerCase()];
     if (p) {
       if (!F.id.value || autoFilled.id) { F.id.value = p.id; autoFilled.id = true; }
-      if (!F.dept.value || autoFilled.dept) { F.dept.value = p.dept; autoFilled.dept = true; }
+      if (p.dept) { F.dept.value = p.dept; autoFilled.dept = true; }
     }
   }
 }
 
 $("edForm").addEventListener("submit", async e => {
   e.preventDefault();
-  const v = { id: F.id.value.trim(), name: F.name.value.trim(), dept: F.dept.value.trim(), from: F.from.value, to: F.to.value, approved: F.approved.checked };
-  const missing = [[!v.id, F.id, "employee no."], [!v.name, F.name, "name"], [!v.dept, F.dept, "department"],
+  const v = { id: F.id.value.trim(), name: F.name.value.trim(), dept: F.dept.value.trim(), type: F.type.value, from: F.from.value, to: F.to.value, approved: F.approved.checked };
+  const missing = [[!v.id, F.id, "employee no."], [!v.name, F.name, "name"], [!v.dept, F.dept, "department"], [!v.type, F.type, "type of leave"],
     [!validISO(v.from), F.from, "first day"], [!validISO(v.to), F.to, "last day"]].filter(m => m[0]);
   Object.values(F).forEach(el => el.classList.remove("bad"));
   missing.forEach(m => m[1].classList.add("bad"));

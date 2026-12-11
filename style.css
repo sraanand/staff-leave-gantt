@@ -335,3 +335,7 @@ table.ledger td.cur.neg b { color: var(--warn); }
 table.ledger tbody tr { cursor: pointer; }
 table.ledger tbody tr:hover td { background: var(--chip); }
 @media (max-width: 640px) { table.ledger .lname { min-width: 120px; max-width: 140px; } table.ledger th, table.ledger td { padding: 6px 7px; } }
+table.ledger td.nobal { text-align: left; color: var(--muted); font-style: italic; white-space: normal; }
+table.ledger .joiner { color: var(--accent); font-weight: 600; }
+select#fType { width: 100%; background: var(--input); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 16px; min-height: 44px; color: var(--ink); }
+select#fType.bad { border-color: var(--warn); }

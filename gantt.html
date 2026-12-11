@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Staff Leave Gantt</title>
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 <div class="top">
@@ -48,9 +48,9 @@
   </div>
 </main>
 
-<script src="config.js?v=11"></script>
-<script src="data.js?v=11"></script>
-<script src="shared.js?v=11"></script>
+<script src="config.js?v=12"></script>
+<script src="data.js?v=12"></script>
+<script src="shared.js?v=12"></script>
 <script>
 initTheme();
 const $ = id => document.getElementById(id);
@@ -137,7 +137,7 @@ function render() {
       st.forEach(([v, r], k) => {
         if (v) away[k]++;
         const s = v && st[k - 1]?.[0] !== v ? " s" : "", e = v && st[k + 1]?.[0] !== v ? " e" : "";
-        const t = v ? `${p.name}: ${fmt(r._s)} – ${fmt(r.to)}, ${leaveDays(r)} days, ${r.approved ? "approved" : "pending"}` : tip(days[k]);
+        const t = v ? `${p.name}: ${fmt(r._s)} – ${fmt(r.to)}, ${leaveDays(r)} days${r.type ? ", " + r.type.toLowerCase() : ""}, ${r.approved ? "approved" : "pending"}` : tip(days[k]);
         h += `<td class='day ${cls(days[k])} ${v}${s}${e}' title='${esc(t)}'></td>`;
       });
       h += "</tr>";

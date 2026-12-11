@@ -70,13 +70,14 @@ const fromExcel = x => ({
   uid: String(x["UID"] || "").trim(), id: String(x["Emp No"] ?? "").trim(), name: String(x["Name"] || "").trim(),
   dept: String(x["Department"] || "").trim(), from: xlDate(x["From"]), to: xlDate(x["To"]),
   approved: /^(yes|true|1)$/i.test(String(x["Approved"] || "").trim()), photo: String(x["Approval form"] || "").trim(),
-  by: x["Updated by"] || "", at: x["Updated at"] || ""
+  by: x["Updated by"] || "", at: x["Updated at"] || "", type: String(x["Leave type"] || "").trim()
 });
 const toExcel = r => ({
   "UID": r.uid, "Emp No": r.id, "Name": r.name, "Department": r.dept || "Not given", "From": r.from, "To": r.to,
   "Days": leaveDays(r) ?? "", "Approved": r.approved ? "Yes" : "No", "Approval form": r.photo || "",
-  "Updated by": LS.get(WHO_KEY) || "Staff Leave site"
+  "Updated by": LS.get(WHO_KEY) || "Staff Leave site", "Leave type": r.type || ""
 });
+const LEAVE_TYPES = ["Sick leave", "Personal leave", "Going home leave"];
 
 const Store = {
   // last known data, for instant display while the live copy loads
@@ -105,7 +106,7 @@ const Store = {
     const sm = r.staff || r.staffMaster || [];
     STAFF = sm.map(x => ({
       id: String(x["Emp No_x002e_"] ?? x["Emp No."] ?? x["Emp No"] ?? "").trim(), name: String(x["Employee Name"] || x["Name"] || "").replace(/\s+/g, " ").trim(),
-      title: String(x["Designation"] || "").trim()
+      dept: String(x["Department"] || "").trim(), title: String(x["Designation"] || "").trim(), doj: xlDate(x["DOJ"])
     })).filter(x => x.id && x.name);
     Store.keep(rows, holidays, BALANCES);
     return rows;
@@ -120,41 +121,37 @@ const Store = {
   }
 };
 
-// ---- Staff master (Emp No -> name). Falls back to the Balances sheet names. ----
+// ---- Staff master: the list of current employees (Emp No, name, department, joining date) ----
+// Whoever is in the Staff Master table is "current": new rows appear, removed rows disappear.
 let STAFF = [];
-const staffName = id => { id = String(id).trim(); return (STAFF.find(x => x.id === id) || BALANCES.find(x => x.id === id) || {}).name || ""; };
-const staffList = () => { const m = new Map(); BALANCES.forEach(b => m.set(b.id, b.name)); STAFF.forEach(s => m.set(s.id, s.name)); return [...m].map(([id, name]) => ({ id, name })); };
+const staffById = id => STAFF.find(x => x.id === String(id).trim());
+const staffName = id => (staffById(id) || BALANCES.find(x => x.id === String(id).trim()) || {}).name || "";
+const staffDept = id => (staffById(id) || {}).dept || "";
+const staffList = () => STAFF.length ? STAFF : BALANCES.map(b => ({ id: b.id, name: b.name, dept: b.dept }));
 
 // ---- Leave balances ----
 // Current balance = balance on the "As of" date (31 Oct 2026)
 //                 - leave before that date that payroll did not deduct ("Not deducted by payroll")
-//                 + 2.5 added at the end of every month after it
+//                 + 2.5 added at the end of every month after it (for new joiners: every month-end after joining)
 //                 - approved leave days taken each month (up to today).
 // Approved leave still to come is reported separately as "booked".
 let BALANCES = [];
-const ACCRUAL = 2.5;
+const ACCRUAL = 2.5, BAL_AS_OF = "2026-10-31";
 const overlapDays = (r, a, b) => {
   const s = effStart(r); if (!s) return 0;
   const from = s > a ? s : a, to = r.to < b ? r.to : b;
   return to >= from ? daysBetween(from, to) + 1 : 0;
 };
-function balanceOf(id, rows, today = toISO(new Date())) {
-  const b = BALANCES.find(x => x.id === String(id).trim()); if (!b) return null;
-  const a = fromISO(b.asOf);
-  let m = new Date(a.getFullYear(), a.getMonth() + 1, 0);
-  if (toISO(m) <= b.asOf) m = new Date(a.getFullYear(), a.getMonth() + 2, 0);
-  let accrued = 0;
-  for (; toISO(m) <= today; m = new Date(m.getFullYear(), m.getMonth() + 2, 0)) accrued += ACCRUAL;
-  const after = toISO(addDays(a, 1)), tomorrow = toISO(addDays(fromISO(today), 1));
-  let used = 0, booked = 0;
-  rows.filter(r => r.approved && String(r.id).trim() === b.id && validRange(r)).forEach(r => {
-    used += overlapDays(r, after, today);
-    booked += overlapDays(r, tomorrow > after ? tomorrow : after, "9999-12-31");
-  });
-  return { bal: b.bal - (b.adj || 0) + accrued - used, opening: b.bal, adj: b.adj || 0, asOf: b.asOf, accrued, used, booked };
+// Opening position for one employee: from the Balances sheet, or 0 from the joining date for someone who joined after it
+function openingOf(id) {
+  id = String(id).trim();
+  const b = BALANCES.find(x => x.id === id), st = staffById(id);
+  if (b) return { bal: b.bal, adj: b.adj || 0, start: b.asOf || BAL_AS_OF, source: "sheet" };
+  if (st && st.doj && st.doj > BAL_AS_OF) return { bal: 0, adj: 0, start: toISO(addDays(fromISO(st.doj), -1)), source: "joiner" };
+  return null; // employee with no opening balance on file
 }
-// Months after the "As of" date up to the current month
-function balanceMonths(asOf = "2026-10-31", today = toISO(new Date())) {
+// Months after 31 Oct 2026 up to the current month
+function balanceMonths(asOf = BAL_AS_OF, today = toISO(new Date())) {
   const out = []; const a = fromISO(asOf);
   for (let d = new Date(a.getFullYear(), a.getMonth() + 1, 1); toISO(d) <= today; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
     const end = new Date(d.getFullYear(), d.getMonth() + 1, 0);
@@ -164,16 +161,22 @@ function balanceMonths(asOf = "2026-10-31", today = toISO(new Date())) {
 }
 // Per month: added (2.5 once the month has ended) and taken (approved leave days in that month, up to today)
 function monthlyLedger(id, rows, today = toISO(new Date())) {
-  const b = BALANCES.find(x => x.id === String(id).trim()); if (!b) return null;
-  const mine = rows.filter(r => r.approved && String(r.id).trim() === b.id && validRange(r));
-  const months = balanceMonths(b.asOf, today).map(m => ({
-    ...m, added: m.end <= today ? ACCRUAL : 0,
-    taken: mine.reduce((n, r) => n + overlapDays(r, m.start, m.end < today ? m.end : today), 0)
-  }));
+  const o = openingOf(id); if (!o) return null;
+  id = String(id).trim();
+  const mine = rows.filter(r => r.approved && String(r.id).trim() === id && validRange(r));
+  const after = toISO(addDays(fromISO(o.start), 1));
+  const months = balanceMonths(BAL_AS_OF, today).map(m => {
+    const a = m.start > after ? m.start : after, e = m.end < today ? m.end : today;
+    return { ...m, added: m.end <= today && m.end >= after ? ACCRUAL : 0, taken: a <= e ? mine.reduce((n, r) => n + overlapDays(r, a, e), 0) : 0 };
+  });
   const tomorrow = toISO(addDays(fromISO(today), 1));
-  const booked = mine.reduce((n, r) => n + overlapDays(r, tomorrow, "9999-12-31"), 0);
-  const current = b.bal - (b.adj || 0) + months.reduce((n, m) => n + m.added - m.taken, 0);
-  return { opening: b.bal, adj: b.adj || 0, months, booked, current };
+  const booked = mine.reduce((n, r) => n + overlapDays(r, tomorrow > after ? tomorrow : after, "9999-12-31"), 0);
+  const current = o.bal - o.adj + months.reduce((n, m) => n + m.added - m.taken, 0);
+  return { opening: o.bal, adj: o.adj, source: o.source, start: o.start, months, booked, current };
+}
+function balanceOf(id, rows, today = toISO(new Date())) {
+  const L = monthlyLedger(id, rows, today); if (!L) return null;
+  return { bal: L.current, opening: L.opening, adj: L.adj, booked: L.booked, used: L.months.reduce((n, m) => n + m.taken, 0) };
 }
 const fmtBal = n => (Math.round(n * 2) / 2).toString();
 
