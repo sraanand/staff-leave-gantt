@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Staff Leave</title>
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <div class="top">
@@ -112,9 +112,9 @@
 <datalist id="deptList"></datalist>
 <datalist id="nameList"></datalist>
 
-<script src="config.js?v=8"></script>
-<script src="data.js?v=8"></script>
-<script src="shared.js?v=8"></script>
+<script src="config.js?v=9"></script>
+<script src="data.js?v=9"></script>
+<script src="shared.js?v=9"></script>
 <script>
 initTheme();
 const $ = id => document.getElementById(id);
@@ -143,6 +143,11 @@ function directory() {
   rows.slice().sort((a, b) => (a.from || "") < (b.from || "") ? -1 : 1).forEach(r => {
     if (r.id) byId[r.id] = { name: r.name, dept: r.dept };
     if (r.name) byName[r.name.toLowerCase()] = { id: r.id, dept: r.dept, name: r.name };
+  });
+  staffList().forEach(p => {
+    const dept = byId[p.id]?.dept || (BALANCES.find(b => b.id === p.id) || {}).dept || "";
+    byId[p.id] = { name: p.name, dept };
+    byName[p.name.toLowerCase()] = { id: p.id, dept, name: p.name };
   });
   return { byId, byName };
 }
@@ -202,21 +207,28 @@ function render() {
 function renderBalances(q, dep) {
   const latestDept = {};
   rows.slice().sort((a, b) => (a.from || "") < (b.from || "") ? -1 : 1).forEach(r => { if (r.id && r.dept) latestDept[r.id] = r.dept; });
-  const list = BALANCES.map(b => ({ ...b, dept: b.dept || latestDept[b.id] || "", info: balanceOf(b.id, rows, TODAY) }))
+  const list = BALANCES.map(b => ({ ...b, name: staffName(b.id) || b.name, dept: b.dept || latestDept[b.id] || "", L: monthlyLedger(b.id, rows, TODAY) }))
     .filter(b => (!dep || b.dept === dep) && (!q || `${b.id} ${b.name}`.toLowerCase().includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const asOf = BALANCES[0]?.asOf;
+  const asOf = BALANCES[0]?.asOf || "2026-10-31", months = balanceMonths(asOf, TODAY);
   $("meta").textContent = BALANCES.length
-    ? `${list.length} staff · balance today = ${asOf ? fmt(asOf) : "opening"} balance + ${ACCRUAL} at each month-end since − approved leave taken since`
+    ? `${list.length} staff · Current = ${fmt(asOf)} balance − not deducted by payroll + added − taken. ${ACCRUAL} days are added at each month-end; "Taken" counts approved leave up to today.`
     : "No balances loaded yet.";
-  $("items").innerHTML = list.map(b => {
-    const i = b.info, low = i.bal < 0 || i.bal - i.booked < 0;
-    return `<div class="item bal-item" data-bal="${esc(b.id)}" tabindex="0">
-      <div class="who"><b>${esc(b.name)}</b><span>${esc([b.id, b.dept].filter(Boolean).join(" · "))}</span></div>
-      <div class="when"><span>${i.used ? `${fmtBal(i.used)} taken since ${fmt(i.asOf).replace(/ \d{4}$/, "")}` : ""}${i.used && i.booked ? " · " : ""}${i.booked ? `${fmtBal(i.booked)} booked ahead` : ""}</span></div>
-      <div class="state"><div class="bal-num${low ? " neg" : ""}"><b>${fmtBal(i.bal)}</b><span>days</span></div></div>
-    </div>`;
-  }).join("") || `<div class="empty">No staff match these filters.</div>`;
+  if (!list.length) { $("items").innerHTML = `<div class="empty">No staff match these filters.</div>`; return; }
+  const f = n => n ? fmtBal(n) : "–";
+  let h = `<div class="ledger-wrap"><table class="ledger"><thead><tr>
+    <th rowspan="2" class="lname">Employee</th><th rowspan="2">${fmt(asOf).replace(/ \d{4}$/, "")}<br>balance</th><th rowspan="2">Not deducted<br>by payroll</th>
+    ${months.map(m => `<th colspan="2" class="mon">${m.label}</th>`).join("")}
+    <th rowspan="2" class="cur">Current<br>balance</th><th rowspan="2">Booked<br>ahead</th></tr><tr>
+    ${months.map(() => `<th>Added</th><th>Taken</th>`).join("")}</tr></thead><tbody>`;
+  list.forEach(b => {
+    const L = b.L, low = L.current < 0 || L.current - L.booked < 0;
+    h += `<tr data-bal="${esc(b.id)}"><td class="lname"><b>${esc(b.name)}</b><span>${esc([b.id, b.dept].filter(Boolean).join(" · "))}</span></td>
+      <td>${fmtBal(L.opening)}</td><td>${L.adj ? "−" + fmtBal(L.adj) : "–"}</td>
+      ${L.months.map(m => `<td class="add">${m.added ? "+" + fmtBal(m.added) : "–"}</td><td class="take">${m.taken ? "−" + fmtBal(m.taken) : "–"}</td>`).join("")}
+      <td class="cur${low ? " neg" : ""}"><b>${fmtBal(L.current)}</b></td><td>${f(L.booked)}</td></tr>`;
+  });
+  $("items").innerHTML = h + "</tbody></table></div>";
 }
 
 function item(r) {
@@ -236,6 +248,8 @@ function item(r) {
 $("views").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { view = b.dataset.v; render(); } });
 ["q", "fDept", "fRange", "rFrom", "rTo"].forEach(id => $(id).addEventListener("input", render));
 $("items").addEventListener("click", e => {
+  const lr = e.target.closest("tr[data-bal]");
+  if (lr) { $("q").value = lr.dataset.bal; view = "all"; $("fRange").value = "any"; render(); return; }
   const it = e.target.closest(".item"); if (!it) return;
   if (it.dataset.bal) { $("q").value = it.dataset.bal; view = "all"; $("fRange").value = "any"; render(); return; }
   const r = rows.find(x => x.uid === it.dataset.u);

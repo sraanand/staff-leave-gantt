@@ -43,14 +43,14 @@ function askPin(message) {
 // ---- API calls to the Power Automate flow ----
 const Api = {
   async call(action, extra = {}, asBlob = false) {
-    let pin = LS.get(PIN_KEY) || await askPin();
+    let pin = window.API_PIN || LS.get(PIN_KEY) || await askPin();
     for (let attempt = 0; attempt < 2; attempt++) {
       const res = await fetch(window.API_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pin, action, ...extra })
       });
-      if (res.status === 401) { LS.del(PIN_KEY); pin = await askPin("That PIN didn't work. Please check it and try again."); continue; }
+      if (res.status === 401 && !window.API_PIN) { LS.del(PIN_KEY); pin = await askPin("That PIN didn't work. Please check it and try again."); continue; }
       if (!res.ok) throw new Error(`The leave file couldn't be reached (${res.status}). Try again in a minute.`);
       return asBlob ? res.blob() : res.headers.get("content-type")?.includes("json") ? res.json() : res.text();
     }
@@ -83,13 +83,13 @@ const Store = {
   cached() {
     try {
       const c = JSON.parse(LS.get(CACHE_KEY));
-      if (c) { if (c.holidays?.length) setHolidays(c.holidays); if (c.balances) BALANCES = c.balances; return (c.rows || []).filter(r => String(r.name || "").trim()); }
+      if (c) { if (c.holidays?.length) setHolidays(c.holidays); if (c.balances) BALANCES = c.balances; if (c.staff) STAFF = c.staff; return (c.rows || []).filter(r => String(r.name || "").trim()); }
     } catch (e) {}
     return REMOTE ? null : (window.SEED_LEAVES || []).map((r, i) => ({ ...r, uid: r.uid || `s-${r.id}-${r.from}-${i}` }));
   },
   keep(rows, holidays, balances) {
     let old = {}; try { old = JSON.parse(LS.get(CACHE_KEY)) || {}; } catch (e) {}
-    LS.set(CACHE_KEY, JSON.stringify({ rows, holidays: holidays || old.holidays || [], balances: balances || old.balances || [] }));
+    LS.set(CACHE_KEY, JSON.stringify({ rows, holidays: holidays || old.holidays || [], balances: balances || old.balances || [], staff: STAFF.length ? STAFF : old.staff || [] }));
   },
   async refresh() {
     if (!REMOTE) return Store.cached();
@@ -99,8 +99,14 @@ const Store = {
     if (holidays.length) setHolidays(holidays);
     BALANCES = (r.balances || []).map(b => ({
       id: String(b["Emp No"] ?? "").trim(), name: String(b["Name"] || "").replace(/\s+/g, " ").trim(),
-      dept: String(b["Department"] || "").trim(), bal: parseFloat(b["Balance"]) || 0, asOf: xlDate(b["As of"]) || "2026-10-31"
+      dept: String(b["Department"] || "").trim(), bal: parseFloat(b["Balance"]) || 0, asOf: xlDate(b["As of"]) || "2026-10-31",
+      adj: parseFloat(b["Not deducted by payroll"]) || 0
     })).filter(b => b.id);
+    const sm = r.staff || r.staffMaster || [];
+    STAFF = sm.map(x => ({
+      id: String(x["Emp No."] ?? x["Emp No"] ?? "").trim(), name: String(x["Employee Name"] || x["Name"] || "").replace(/\s+/g, " ").trim(),
+      title: String(x["Designation"] || "").trim()
+    })).filter(x => x.id && x.name);
     Store.keep(rows, holidays, BALANCES);
     return rows;
   },
@@ -114,9 +120,16 @@ const Store = {
   }
 };
 
+// ---- Staff master (Emp No -> name). Falls back to the Balances sheet names. ----
+let STAFF = [];
+const staffName = id => { id = String(id).trim(); return (STAFF.find(x => x.id === id) || BALANCES.find(x => x.id === id) || {}).name || ""; };
+const staffList = () => { const m = new Map(); BALANCES.forEach(b => m.set(b.id, b.name)); STAFF.forEach(s => m.set(s.id, s.name)); return [...m].map(([id, name]) => ({ id, name })); };
+
 // ---- Leave balances ----
-// Balance today = balance on the "As of" date + 2.5 at every month-end after it (up to today)
-//                 - approved leave days taken after the "As of" date (up to today).
+// Current balance = balance on the "As of" date (31 Oct 2026)
+//                 - leave before that date that payroll did not deduct ("Not deducted by payroll")
+//                 + 2.5 added at the end of every month after it
+//                 - approved leave days taken each month (up to today).
 // Approved leave still to come is reported separately as "booked".
 let BALANCES = [];
 const ACCRUAL = 2.5;
@@ -138,7 +151,29 @@ function balanceOf(id, rows, today = toISO(new Date())) {
     used += overlapDays(r, after, today);
     booked += overlapDays(r, tomorrow > after ? tomorrow : after, "9999-12-31");
   });
-  return { bal: b.bal + accrued - used, opening: b.bal, asOf: b.asOf, accrued, used, booked };
+  return { bal: b.bal - (b.adj || 0) + accrued - used, opening: b.bal, adj: b.adj || 0, asOf: b.asOf, accrued, used, booked };
+}
+// Months after the "As of" date up to the current month
+function balanceMonths(asOf = "2026-10-31", today = toISO(new Date())) {
+  const out = []; const a = fromISO(asOf);
+  for (let d = new Date(a.getFullYear(), a.getMonth() + 1, 1); toISO(d) <= today; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+    const end = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+    out.push({ key: toISO(d).slice(0, 7), label: `${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`, start: toISO(d), end: toISO(end) });
+  }
+  return out;
+}
+// Per month: added (2.5 once the month has ended) and taken (approved leave days in that month, up to today)
+function monthlyLedger(id, rows, today = toISO(new Date())) {
+  const b = BALANCES.find(x => x.id === String(id).trim()); if (!b) return null;
+  const mine = rows.filter(r => r.approved && String(r.id).trim() === b.id && validRange(r));
+  const months = balanceMonths(b.asOf, today).map(m => ({
+    ...m, added: m.end <= today ? ACCRUAL : 0,
+    taken: mine.reduce((n, r) => n + overlapDays(r, m.start, m.end < today ? m.end : today), 0)
+  }));
+  const tomorrow = toISO(addDays(fromISO(today), 1));
+  const booked = mine.reduce((n, r) => n + overlapDays(r, tomorrow, "9999-12-31"), 0);
+  const current = b.bal - (b.adj || 0) + months.reduce((n, m) => n + m.added - m.taken, 0);
+  return { opening: b.bal, adj: b.adj || 0, months, booked, current };
 }
 const fmtBal = n => (Math.round(n * 2) / 2).toString();
 

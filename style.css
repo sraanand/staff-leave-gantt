@@ -315,3 +315,23 @@ table.g tr.grp .bal { background: var(--group); }
 table.g tr.tot .bal { z-index: 3; }
 tbody tr:not(.grp):not(.tot):hover .bal { background: var(--chip); }
 .bal-key { color: var(--ok); font-size: 11.5px; }
+
+/* Balance ledger */
+.ledger-wrap { overflow: auto; max-height: calc(100vh - 260px); }
+table.ledger { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+table.ledger th, table.ledger td { padding: 7px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.ledger thead th { position: sticky; top: 0; background: var(--surface); color: var(--muted); font-size: 11.5px; font-weight: 650; z-index: 2; }
+table.ledger thead tr:nth-child(2) th { top: 31px; }
+table.ledger th.mon { text-align: center; color: var(--ink); border-left: 1px solid var(--line); }
+table.ledger .lname { text-align: left; position: sticky; left: 0; background: var(--surface); z-index: 1; min-width: 170px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+table.ledger thead .lname { z-index: 3; }
+table.ledger .lname b { display: block; font-weight: 650; }
+table.ledger .lname span { color: var(--muted); font-size: 11.5px; }
+table.ledger td.add { color: var(--ok); border-left: 1px solid var(--line); }
+table.ledger td.take { color: var(--warn); }
+table.ledger .cur { border-left: 2px solid var(--line); }
+table.ledger td.cur b { font-size: 15px; color: var(--ok); }
+table.ledger td.cur.neg b { color: var(--warn); }
+table.ledger tbody tr { cursor: pointer; }
+table.ledger tbody tr:hover td { background: var(--chip); }
+@media (max-width: 640px) { table.ledger .lname { min-width: 120px; max-width: 140px; } table.ledger th, table.ledger td { padding: 6px 7px; } }
