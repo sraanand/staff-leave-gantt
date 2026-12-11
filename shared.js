@@ -106,7 +106,7 @@ const Store = {
     const sm = r.staff || r.staffMaster || [];
     STAFF = sm.map(x => ({
       id: String(x["Emp No_x002e_"] ?? x["Emp No."] ?? x["Emp No"] ?? "").trim(), name: String(x["Employee Name"] || x["Name"] || "").replace(/\s+/g, " ").trim(),
-      dept: String(x["Department"] || "").trim(), title: String(x["Designation"] || "").trim(), doj: xlDate(x["DOJ"])
+      dept: String(x["Department"] || "").trim(), plant: String(x["Plant"] || "").trim(), title: String(x["Designation"] || "").trim(), doj: xlDate(x["DOJ"])
     })).filter(x => x.id && x.name);
     Store.keep(rows, holidays, BALANCES);
     return rows;
@@ -127,6 +127,15 @@ let STAFF = [];
 const staffById = id => STAFF.find(x => x.id === String(id).trim());
 const staffName = id => (staffById(id) || BALANCES.find(x => x.id === String(id).trim()) || {}).name || "";
 const staffDept = id => (staffById(id) || {}).dept || "";
+// Plant from Staff Master; "Not set" when the cell is blank or the person isn't in Staff Master
+const NO_PLANT = "Not set";
+const staffPlant = id => (staffById(id) || {}).plant || NO_PLANT;
+// Options for a Plant dropdown, rebuilt from Staff Master every load (so new plants appear by themselves)
+function plantOptions(sel, current) {
+  const plants = [...new Set(STAFF.map(p => p.plant || NO_PLANT))].sort((a, b) => a === NO_PLANT ? 1 : b === NO_PLANT ? -1 : a.localeCompare(b));
+  sel.innerHTML = `<option value="">All plants</option>` + plants.map(p => `<option${p === current ? " selected" : ""}>${esc(p)}</option>`).join("");
+  if (current && !plants.includes(current)) sel.value = "";
+}
 const staffList = () => STAFF.length ? STAFF : BALANCES.map(b => ({ id: b.id, name: b.name, dept: b.dept }));
 
 // ---- Leave balances ----

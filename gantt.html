@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Staff Leave Gantt</title>
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 <div class="top">
@@ -20,6 +20,7 @@
 
   <div class="filters">
     <input type="search" id="q" placeholder="Search name or ID" aria-label="Search">
+    <select id="fPlant" aria-label="Plant"><option value="">All plants</option></select>
     <select id="fDept" aria-label="Department"><option value="">All departments</option></select>
     <div class="period">
       <button class="step" id="prev" aria-label="Previous period">‹</button>
@@ -48,9 +49,9 @@
   </div>
 </main>
 
-<script src="config.js?v=13"></script>
-<script src="data.js?v=13"></script>
-<script src="shared.js?v=13"></script>
+<script src="config.js?v=14"></script>
+<script src="data.js?v=14"></script>
+<script src="shared.js?v=14"></script>
 <script>
 initTheme();
 const $ = id => document.getElementById(id);
@@ -74,7 +75,7 @@ prep(Store.cached());
 let win = null;
 const P = (() => { try { return JSON.parse(localStorage.getItem("staffLeave.ganttV2")) || {}; } catch (e) { return {}; } })();
 $("period").value = P.period || "month";
-function save() { try { localStorage.setItem("staffLeave.ganttV2", JSON.stringify({ period: $("period").value, dept: $("fDept").value })); } catch (e) {} }
+function save() { try { localStorage.setItem("staffLeave.ganttV2", JSON.stringify({ period: $("period").value, dept: $("fDept").value, plant: $("fPlant").value })); } catch (e) {} }
 
 function presetWindow(p, anchor = new Date()) {
   const y = anchor.getFullYear(), m = anchor.getMonth();
@@ -99,9 +100,9 @@ function render() {
   const days = [];
   for (let d = fromISO(from); toISO(d) <= to; d = addDays(d, 1)) days.push(toISO(d));
 
-  const q = $("q").value.trim().toLowerCase(), dep = $("fDept").value;
+  const q = $("q").value.trim().toLowerCase(), dep = $("fDept").value, plant = $("fPlant").value;
   const people = new Map();
-  leaves.filter(r => (!dep || r.dept === dep) && (!q || `${r.id} ${r.name}`.toLowerCase().includes(q)) && r.to >= from && r._s <= to)
+  leaves.filter(r => (!plant || staffPlant(r.id) === plant) && (!dep || r.dept === dep) && (!q || `${r.id} ${r.name}`.toLowerCase().includes(q)) && r.to >= from && r._s <= to)
     .sort((a, b) => a._s < b._s ? -1 : 1)
     .forEach(r => {
       const key = r.id || r.name.toLowerCase();
@@ -172,6 +173,7 @@ function fillDepts() {
   $("fDept").innerHTML = `<option value="">All departments</option>` + depts.map(d => `<option${d === cur ? " selected" : ""}>${esc(d)}</option>`).join("");
 }
 fillDepts();
+plantOptions($("fPlant"), P.plant);
 
 $("period").addEventListener("change", () => {
   if ($("period").value === "custom") { $("dFrom").value = win[0]; $("dTo").value = win[1]; }
@@ -181,14 +183,14 @@ $("period").addEventListener("change", () => {
 ["dFrom", "dTo"].forEach(id => $(id).addEventListener("change", () => {
   if (validISO($("dFrom").value) && validISO($("dTo").value)) { win = [$("dFrom").value, $("dTo").value]; render(); }
 }));
-["q", "fDept"].forEach(id => $(id).addEventListener("input", render));
+["q", "fPlant", "fDept"].forEach(id => $(id).addEventListener("input", render));
 $("prev").addEventListener("click", () => step(-1));
 $("next").addEventListener("click", () => step(1));
 
 if ($("period").value === "custom") $("period").value = "month";
 win = presetWindow($("period").value);
 if (leaves.length) render(); else $("g").innerHTML = `<tr><td class="empty">Loading leave…</td></tr>`;
-Store.refresh().then(rows => { prep(rows); fillDepts(); render(); })
+Store.refresh().then(rows => { prep(rows); fillDepts(); plantOptions($("fPlant"), $("fPlant").value || P.plant); render(); })
   .catch(err => { if (!leaves.length) $("g").innerHTML = `<tr><td class="empty">${esc(err.message)}</td></tr>`; });
 </script>
 </body>

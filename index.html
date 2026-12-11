@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Staff Leave</title>
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 <div class="top">
@@ -30,6 +30,7 @@
 
   <div class="filters">
     <input type="search" id="q" placeholder="Search name or ID" aria-label="Search">
+    <select id="fPlant" aria-label="Plant"><option value="">All plants</option></select>
     <select id="fDept" aria-label="Department"><option value="">All departments</option></select>
     <select id="fRange" aria-label="Dates">
       <option value="any">Any date</option>
@@ -114,9 +115,9 @@
 <datalist id="deptList"></datalist>
 <datalist id="nameList"></datalist>
 
-<script src="config.js?v=13"></script>
-<script src="data.js?v=13"></script>
-<script src="shared.js?v=13"></script>
+<script src="config.js?v=14"></script>
+<script src="data.js?v=14"></script>
+<script src="shared.js?v=14"></script>
 <script>
 initTheme();
 const $ = id => document.getElementById(id);
@@ -156,6 +157,7 @@ function directory() {
   return { byId, byName };
 }
 function refreshLists() {
+  plantOptions($("fPlant"), $("fPlant").value);
   const depts = [...new Set(staffList().map(p => p.dept).concat(rows.map(r => staffDept(r.id) || r.dept)).filter(Boolean))].sort();
   const cur = $("fDept").value;
   $("fDept").innerHTML = `<option value="">All departments</option>` + depts.map(d => `<option${d === cur ? " selected" : ""}>${esc(d)}</option>`).join("");
@@ -181,15 +183,15 @@ function render() {
   $("fRange").hidden = !showRange;
   $("customRange").hidden = !(showRange && $("fRange").value === "custom");
 
-  const q = $("q").value.trim().toLowerCase(), dep = $("fDept").value;
-  const base = rows.filter(r => (!dep || deptOf(r) === dep) && (!q || `${r.id} ${r.name}`.toLowerCase().includes(q)));
+  const q = $("q").value.trim().toLowerCase(), dep = $("fDept").value, plant = $("fPlant").value;
+  const base = rows.filter(r => (!plant || staffPlant(r.id) === plant) && (!dep || deptOf(r) === dep) && (!q || `${r.id} ${r.name}`.toLowerCase().includes(q)));
   const today = base.filter(awayToday), pending = base.filter(r => !r.approved);
   $("cToday").textContent = today.length;
   $("cPending").textContent = pending.length;
   $("cPending").classList.toggle("alert", pending.length > 0);
 
   let list, meta;
-  if (view === "bal") return renderBalances(q, dep);
+  if (view === "bal") return renderBalances(q, dep, plant);
   if (view === "today") {
     list = today.sort((a, b) => a.to < b.to ? -1 : 1);
     meta = `${list.length} ${list.length === 1 ? "person" : "people"} away on ${dDay(TODAY)}`;
@@ -208,9 +210,9 @@ function render() {
   $("items").innerHTML = list.map(item).join("") || `<div class="empty">${empty}</div>`;
 }
 
-function renderBalances(q, dep) {
+function renderBalances(q, dep, plant) {
   const list = staffList().map(p => ({ id: p.id, name: p.name, dept: p.dept || "", L: monthlyLedger(p.id, rows, TODAY) }))
-    .filter(b => (!dep || b.dept === dep) && (!q || `${b.id} ${b.name}`.toLowerCase().includes(q)))
+    .filter(b => (!plant || staffPlant(b.id) === plant) && (!dep || b.dept === dep) && (!q || `${b.id} ${b.name}`.toLowerCase().includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name));
   const asOf = BALANCES[0]?.asOf || "2026-10-31", months = balanceMonths(asOf, TODAY);
   $("meta").textContent = BALANCES.length
@@ -253,7 +255,7 @@ function item(r) {
 
 // ---- list interactions ----
 $("views").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { view = b.dataset.v; render(); } });
-["q", "fDept", "fRange", "rFrom", "rTo"].forEach(id => $(id).addEventListener("input", render));
+["q", "fPlant", "fDept", "fRange", "rFrom", "rTo"].forEach(id => $(id).addEventListener("input", render));
 $("items").addEventListener("click", e => {
   const lr = e.target.closest("tr[data-bal]");
   if (lr) { $("q").value = lr.dataset.bal; view = "all"; $("fRange").value = "any"; render(); return; }
