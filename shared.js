@@ -104,7 +104,7 @@ const Store = {
     })).filter(b => b.id);
     const sm = r.staff || r.staffMaster || [];
     STAFF = sm.map(x => ({
-      id: String(x["Emp No."] ?? x["Emp No"] ?? "").trim(), name: String(x["Employee Name"] || x["Name"] || "").replace(/\s+/g, " ").trim(),
+      id: String(x["Emp No_x002e_"] ?? x["Emp No."] ?? x["Emp No"] ?? "").trim(), name: String(x["Employee Name"] || x["Name"] || "").replace(/\s+/g, " ").trim(),
       title: String(x["Designation"] || "").trim()
     })).filter(x => x.id && x.name);
     Store.keep(rows, holidays, BALANCES);
