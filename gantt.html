@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Staff Leave Gantt</title>
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 <div class="top">
@@ -48,9 +48,9 @@
   </div>
 </main>
 
-<script src="config.js?v=12"></script>
-<script src="data.js?v=12"></script>
-<script src="shared.js?v=12"></script>
+<script src="config.js?v=13"></script>
+<script src="data.js?v=13"></script>
+<script src="shared.js?v=13"></script>
 <script>
 initTheme();
 const $ = id => document.getElementById(id);
@@ -61,7 +61,12 @@ let leaves = [], allRows = [];
 function prep(rows) {
   allRows = rows || [];
   leaves = allRows.filter(r => leaveDays(r) != null);
-  leaves.forEach(r => { r._s = effStart(r) || "9999"; r.dept = r.dept || "Not given"; });
+  // Department and name come from Staff Master; the value typed on the leave is only a fallback (e.g. people who have left)
+  leaves.forEach(r => {
+    r._s = effStart(r) || "9999";
+    r.dept = staffDept(r.id) || r.dept || "Not given";
+    r.name = staffName(r.id) || r.name;
+  });
 }
 prep(Store.cached());
 
@@ -163,7 +168,7 @@ function render() {
 }
 
 function fillDepts() {
-  const depts = [...new Set(leaves.map(r => r.dept))].sort(), cur = $("fDept").value || P.dept;
+  const depts = [...new Set(staffList().map(p => p.dept).concat(leaves.map(r => r.dept)).filter(Boolean))].sort(), cur = $("fDept").value || P.dept;
   $("fDept").innerHTML = `<option value="">All departments</option>` + depts.map(d => `<option${d === cur ? " selected" : ""}>${esc(d)}</option>`).join("");
 }
 fillDepts();

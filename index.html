@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Staff Leave</title>
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 <div class="top">
@@ -114,9 +114,9 @@
 <datalist id="deptList"></datalist>
 <datalist id="nameList"></datalist>
 
-<script src="config.js?v=12"></script>
-<script src="data.js?v=12"></script>
-<script src="shared.js?v=12"></script>
+<script src="config.js?v=13"></script>
+<script src="data.js?v=13"></script>
+<script src="shared.js?v=13"></script>
 <script>
 initTheme();
 const $ = id => document.getElementById(id);
@@ -156,7 +156,7 @@ function directory() {
   return { byId, byName };
 }
 function refreshLists() {
-  const depts = [...new Set(rows.map(r => r.dept).concat(staffList().map(p => p.dept)).filter(Boolean))].sort();
+  const depts = [...new Set(staffList().map(p => p.dept).concat(rows.map(r => staffDept(r.id) || r.dept)).filter(Boolean))].sort();
   const cur = $("fDept").value;
   $("fDept").innerHTML = `<option value="">All departments</option>` + depts.map(d => `<option${d === cur ? " selected" : ""}>${esc(d)}</option>`).join("");
   $("deptList").innerHTML = [...new Set(staffList().map(p => p.dept).filter(Boolean))].sort().map(d => `<option value="${esc(d)}">`).join("") || depts.map(d => `<option value="${esc(d)}">`).join("");
@@ -182,7 +182,7 @@ function render() {
   $("customRange").hidden = !(showRange && $("fRange").value === "custom");
 
   const q = $("q").value.trim().toLowerCase(), dep = $("fDept").value;
-  const base = rows.filter(r => (!dep || r.dept === dep) && (!q || `${r.id} ${r.name}`.toLowerCase().includes(q)));
+  const base = rows.filter(r => (!dep || deptOf(r) === dep) && (!q || `${r.id} ${r.name}`.toLowerCase().includes(q)));
   const today = base.filter(awayToday), pending = base.filter(r => !r.approved);
   $("cToday").textContent = today.length;
   $("cPending").textContent = pending.length;
@@ -236,6 +236,8 @@ function renderBalances(q, dep) {
   $("items").innerHTML = h + "</tbody></table></div>";
 }
 
+// Department shown and filtered = Staff Master department for that employee (leave's own value as fallback)
+const deptOf = r => staffDept(r.id) || r.dept || "";
 function item(r) {
   const n = leaveDays(r), bad = n == null;
   let when = range(r), sub = bad ? "" : `${n} day${n === 1 ? "" : "s"}`;
@@ -243,7 +245,7 @@ function item(r) {
   const pill = bad ? `<span class="pill bad">Check dates</span>`
     : r.approved ? `<span class="pill ok">Approved</span>` : `<button class="pill pend act" data-approve>Approve</button>`;
   return `<div class="item" data-u="${r.uid}" tabindex="0">
-    <div class="who"><b>${esc(r.name || "(no name)")}</b><span>${esc([r.id, r.dept].filter(Boolean).join(" · "))}</span></div>
+    <div class="who"><b>${esc(r.name || "(no name)")}</b><span>${esc([r.id, deptOf(r)].filter(Boolean).join(" · "))}</span></div>
     <div class="when"><b>${when}</b><span>${r.type ? esc(r.type) + " · " : ""}${sub}${r.photo ? ' · <span title="Signed form attached">📄 form</span>' : ""}</span></div>
     <div class="state">${r.approved || bad ? pill : `<span class="pill pend">Pending</span>${pill}`}</div>
   </div>`;
