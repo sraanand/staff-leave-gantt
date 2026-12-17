@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Staff Leave</title>
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <div class="top">
@@ -117,9 +117,9 @@
 <datalist id="deptList"></datalist>
 <datalist id="nameList"></datalist>
 
-<script src="config.js?v=15"></script>
-<script src="data.js?v=15"></script>
-<script src="shared.js?v=15"></script>
+<script src="config.js?v=16"></script>
+<script src="data.js?v=16"></script>
+<script src="shared.js?v=16"></script>
 <script>
 initTheme();
 const $ = id => document.getElementById(id);
@@ -153,14 +153,14 @@ function directory() {
   if (STAFF.length) { for (const k in byId) delete byId[k]; for (const k in byName) delete byName[k]; }
   staffList().forEach(p => {
     const dept = p.dept || histDept[p.id] || (BALANCES.find(b => b.id === p.id) || {}).dept || "";
-    byId[p.id] = { name: p.name, dept };
+    if (p.id) byId[p.id] = { name: p.name, dept };
     byName[p.name.toLowerCase()] = { id: p.id, dept, name: p.name };
   });
   return { byId, byName };
 }
 function refreshLists() {
   plantOptions($("fPlant"), $("fPlant").value);
-  const depts = [...new Set(staffList().map(p => p.dept).concat(rows.map(r => staffDept(r.id) || r.dept)).filter(Boolean))].sort();
+  const depts = [...new Set(staffList().map(p => p.dept).concat(rows.map(r => staffDept(r.id, r.name) || r.dept)).filter(Boolean))].sort();
   const cur = $("fDept").value;
   $("fDept").innerHTML = `<option value="">All departments</option>` + depts.map(d => `<option${d === cur ? " selected" : ""}>${esc(d)}</option>`).join("");
   $("deptList").innerHTML = [...new Set(staffList().map(p => p.dept).filter(Boolean))].sort().map(d => `<option value="${esc(d)}">`).join("") || depts.map(d => `<option value="${esc(d)}">`).join("");
@@ -186,7 +186,7 @@ function render() {
   $("customRange").hidden = !(showRange && $("fRange").value === "custom");
 
   const q = $("q").value.trim().toLowerCase(), dep = $("fDept").value, plant = $("fPlant").value;
-  const base = rows.filter(r => (!plant || staffPlant(r.id) === plant) && (!dep || deptOf(r) === dep) && (!q || `${r.id} ${r.name}`.toLowerCase().includes(q)));
+  const base = rows.filter(r => (!plant || staffPlant(r.id, r.name) === plant) && (!dep || deptOf(r) === dep) && (!q || `${r.id} ${r.name}`.toLowerCase().includes(q)));
   const today = base.filter(awayToday), pending = base.filter(r => !r.approved);
   $("cToday").textContent = today.length;
   $("cPending").textContent = pending.length;
@@ -214,7 +214,7 @@ function render() {
 
 function renderBalances(q, dep, plant) {
   const list = staffList().map(p => ({ id: p.id, name: p.name, dept: p.dept || "", L: monthlyLedger(p.id, rows, TODAY) }))
-    .filter(b => (!plant || staffPlant(b.id) === plant) && (!dep || b.dept === dep) && (!q || `${b.id} ${b.name}`.toLowerCase().includes(q)))
+    .filter(b => (!plant || staffPlant(b.id, b.name) === plant) && (!dep || b.dept === dep) && (!q || `${b.id} ${b.name}`.toLowerCase().includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name));
   const asOf = BALANCES[0]?.asOf || "2026-10-31", months = balanceMonths(asOf, TODAY);
   $("meta").textContent = BALANCES.length
@@ -230,9 +230,9 @@ function renderBalances(q, dep, plant) {
   const span = 4 + months.length * 2;
   list.forEach(b => {
     const L = b.L;
-    if (!L) { h += `<tr data-bal="${esc(b.id)}"><td class="lname"><b>${esc(b.name)}</b><span>${esc([b.id, b.dept].filter(Boolean).join(" · "))}</span></td><td colspan="${span - 1}" class="nobal">No opening balance on the Balances sheet — add a row for ${esc(b.id)} to track this person</td></tr>`; return; }
+    if (!L) { h += `<tr data-bal="${esc(b.id || b.name)}"><td class="lname"><b>${esc(b.name)}</b><span>${esc([b.id, b.dept].filter(Boolean).join(" · "))}</span></td><td colspan="${span - 1}" class="nobal">${b.id ? `No opening balance on the Balances sheet — add a row for ${esc(b.id)} to track this person` : "No employee number in Staff Master — add one (and a Balances row) to track this person's balance"}</td></tr>`; return; }
     const low = L.current < 0 || L.current - L.booked < 0;
-    h += `<tr data-bal="${esc(b.id)}"><td class="lname"><b>${esc(b.name)}</b><span>${esc([b.id, b.dept].filter(Boolean).join(" · "))}</span></td>
+    h += `<tr data-bal="${esc(b.id || b.name)}"><td class="lname"><b>${esc(b.name)}</b><span>${esc([b.id, b.dept].filter(Boolean).join(" · "))}</span></td>
       <td>${L.source === "joiner" ? `<span class="joiner" title="Joined ${fmt(toISO(addDays(fromISO(L.start), 1)))}">New · 0</span>` : fmtBal(L.opening)}</td><td>${L.adj ? "−" + fmtBal(L.adj) : "–"}</td>
       ${L.months.map(m => `<td class="add">${m.added ? "+" + fmtBal(m.added) : "–"}</td><td class="take">${m.taken ? "−" + fmtBal(m.taken) : "–"}</td>`).join("")}
       <td class="cur${low ? " neg" : ""}"><b>${fmtBal(L.current)}</b></td><td>${f(L.booked)}</td></tr>`;
@@ -241,7 +241,7 @@ function renderBalances(q, dep, plant) {
 }
 
 // Department shown and filtered = Staff Master department for that employee (leave's own value as fallback)
-const deptOf = r => staffDept(r.id) || r.dept || "";
+const deptOf = r => staffDept(r.id, r.name) || r.dept || "";
 function item(r) {
   const n = leaveDays(r), bad = n == null;
   let when = range(r), sub = bad ? "" : `${n} day${n === 1 ? "" : "s"}`;
@@ -372,7 +372,8 @@ function autofill(src) {
 $("edForm").addEventListener("submit", async e => {
   e.preventDefault();
   const v = { id: F.id.value.trim(), name: F.name.value.trim(), dept: F.dept.value.trim(), type: F.type.value, from: F.from.value, to: F.to.value, approved: F.approved.checked };
-  const missing = [[!v.id, F.id, "employee no."], [!v.name, F.name, "name"], [!v.dept, F.dept, "department"], [!v.type, F.type, "type of leave"],
+  const noNumber = !v.id && (staffById("", v.name) || {}).id === "";   // in Staff Master without an employee number
+  const missing = [[!v.id && !noNumber, F.id, "employee no."], [!v.name, F.name, "name"], [!v.dept, F.dept, "department"], [!v.type, F.type, "type of leave"],
     [!validISO(v.from), F.from, "first day"], [!validISO(v.to), F.to, "last day"]].filter(m => m[0]);
   Object.values(F).forEach(el => el.classList.remove("bad"));
   missing.forEach(m => m[1].classList.add("bad"));

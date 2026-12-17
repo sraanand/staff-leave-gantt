@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Staff Leave Gantt</title>
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <div class="top">
@@ -49,9 +49,9 @@
   </div>
 </main>
 
-<script src="config.js?v=15"></script>
-<script src="data.js?v=15"></script>
-<script src="shared.js?v=15"></script>
+<script src="config.js?v=16"></script>
+<script src="data.js?v=16"></script>
+<script src="shared.js?v=16"></script>
 <script>
 initTheme();
 const $ = id => document.getElementById(id);
@@ -65,8 +65,8 @@ function prep(rows) {
   // Department and name come from Staff Master; the value typed on the leave is only a fallback (e.g. people who have left)
   leaves.forEach(r => {
     r._s = effStart(r) || "9999";
-    r.dept = staffDept(r.id) || r.dept || "Not given";
-    r.name = staffName(r.id) || r.name;
+    r.dept = staffDept(r.id, r.name) || r.dept || "Not given";
+    r.name = staffName(r.id, r.name) || r.name;
   });
 }
 prep(Store.cached());
@@ -102,7 +102,7 @@ function render() {
 
   const q = $("q").value.trim().toLowerCase(), dep = $("fDept").value, plant = $("fPlant").value;
   const people = new Map();
-  leaves.filter(r => (!plant || staffPlant(r.id) === plant) && (!dep || r.dept === dep) && (!q || `${r.id} ${r.name}`.toLowerCase().includes(q)) && r.to >= from && r._s <= to)
+  leaves.filter(r => (!plant || staffPlant(r.id, r.name) === plant) && (!dep || r.dept === dep) && (!q || `${r.id} ${r.name}`.toLowerCase().includes(q)) && r.to >= from && r._s <= to)
     .sort((a, b) => a._s < b._s ? -1 : 1)
     .forEach(r => {
       const key = r.id || r.name.toLowerCase();

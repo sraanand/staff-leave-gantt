@@ -107,7 +107,7 @@ const Store = {
     STAFF = sm.map(x => ({
       id: String(x["Emp No_x002e_"] ?? x["Emp No."] ?? x["Emp No"] ?? "").trim(), name: String(x["Employee Name"] || x["Name"] || "").replace(/\s+/g, " ").trim(),
       dept: String(x["Department"] || "").trim(), plant: String(x["Plant"] || "").trim(), title: String(x["Designation"] || "").trim(), doj: xlDate(x["DOJ"])
-    })).filter(x => x.id && x.name);
+    })).filter(x => x.name);   // people with no employee number are kept and matched by name
     Store.keep(rows, holidays, BALANCES);
     return rows;
   },
@@ -124,12 +124,17 @@ const Store = {
 // ---- Staff master: the list of current employees (Emp No, name, department, joining date) ----
 // Whoever is in the Staff Master table is "current": new rows appear, removed rows disappear.
 let STAFF = [];
-const staffById = id => STAFF.find(x => x.id === String(id).trim());
-const staffName = id => (staffById(id) || BALANCES.find(x => x.id === String(id).trim()) || {}).name || "";
-const staffDept = id => (staffById(id) || {}).dept || "";
+const normName = n => String(n || "").replace(/\s+/g, " ").trim().toLowerCase();
+// Find a Staff Master row by employee number, or by name when there is no number
+const staffById = (id, name) => {
+  id = String(id || "").trim();
+  return (id && STAFF.find(x => x.id === id)) || (name && STAFF.find(x => normName(x.name) === normName(name))) || undefined;
+};
+const staffName = (id, name) => (staffById(id, name) || (id && BALANCES.find(x => x.id === String(id).trim())) || {}).name || "";
+const staffDept = (id, name) => (staffById(id, name) || {}).dept || "";
 // Plant from Staff Master; "Not set" when the cell is blank or the person isn't in Staff Master
 const NO_PLANT = "Not set";
-const staffPlant = id => (staffById(id) || {}).plant || NO_PLANT;
+const staffPlant = (id, name) => (staffById(id, name) || {}).plant || NO_PLANT;
 // Options for a Plant dropdown, rebuilt from Staff Master every load (so new plants appear by themselves)
 function plantOptions(sel, current) {
   const plants = [...new Set(STAFF.map(p => p.plant || NO_PLANT))].sort((a, b) => a === NO_PLANT ? 1 : b === NO_PLANT ? -1 : a.localeCompare(b));
