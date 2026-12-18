@@ -183,7 +183,8 @@ function monthlyLedger(id, rows, today = toISO(new Date()), name = "") {
   const o = openingOf(id, name); if (!o) return null;
   id = String(id || "").trim();
   const nm = normName(name);
-  const mine = rows.filter(r => r.approved && validRange(r) && (id ? String(r.id).trim() === id : nm && !String(r.id || "").trim() && normName(r.name) === nm));
+  // With a number: that number's leave. Without one (Staff Master blank): leave logged under the same name
+  const mine = rows.filter(r => r.approved && validRange(r) && (id ? String(r.id).trim() === id : nm && normName(r.name) === nm));
   const after = toISO(addDays(fromISO(o.start), 1));
   const months = balanceMonths(BAL_AS_OF, today).map(m => {
     const a = m.start > after ? m.start : after, e = m.end < today ? m.end : today;
