@@ -348,7 +348,9 @@ function shrinkImage(file, max = 1600) {
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // Theme toggle shared by both pages
+const initials = n => String(n || "?").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?";
 function initTheme() {
+  document.querySelectorAll("[data-today]").forEach(el => el.textContent = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }));
   const btn = document.getElementById("themeBtn");
   let saved = null;
   try { saved = localStorage.getItem("staffLeave.theme"); } catch (e) {}
