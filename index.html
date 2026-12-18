@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Staff Leave</title>
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
 <header class="top">
@@ -118,9 +118,9 @@
 <datalist id="deptList"></datalist>
 <datalist id="nameList"></datalist>
 
-<script src="config.js?v=19"></script>
-<script src="data.js?v=19"></script>
-<script src="shared.js?v=19"></script>
+<script src="config.js?v=20"></script>
+<script src="data.js?v=20"></script>
+<script src="shared.js?v=20"></script>
 <script>
 initTheme();
 const $ = id => document.getElementById(id);
@@ -215,7 +215,7 @@ function render() {
 
 const fmtShort = iso => { const d = fromISO(iso); return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() !== new Date().getFullYear() ? " " + d.getFullYear() : ""}`; };
 function renderBalances(q, dep, plant) {
-  const list = staffList().map(p => ({ id: p.id, name: p.name, dept: p.dept || "", L: monthlyLedger(p.id, rows, TODAY) }))
+  const list = staffList().map(p => ({ id: p.id, name: p.name, dept: p.dept || "", L: monthlyLedger(p.id, rows, TODAY, p.name) }))
     .filter(b => (!plant || staffPlant(b.id, b.name) === plant) && (!dep || b.dept === dep) && (!q || `${b.id} ${b.name}`.toLowerCase().includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name));
   const months = balanceMonths(BAL_AS_OF, TODAY);
@@ -232,7 +232,7 @@ function renderBalances(q, dep, plant) {
   const span = 4 + months.length * 2;
   list.forEach(b => {
     const L = b.L;
-    if (!L) { h += `<tr data-bal="${esc(b.id || b.name)}"><td class="lname"><b>${esc(b.name)}</b><span>${esc([b.id, b.dept].filter(Boolean).join(" · "))}</span></td><td colspan="${span - 1}" class="nobal">${b.id ? `No opening balance on the Balances sheet — add a row for ${esc(b.id)} to track this person` : "No employee number in Staff Master — add one (and a Balances row) to track this person's balance"}</td></tr>`; return; }
+    if (!L) { h += `<tr data-bal="${esc(b.id || b.name)}"><td class="lname"><b>${esc(b.name)}</b><span>${esc([b.id, b.dept].filter(Boolean).join(" · "))}</span></td><td colspan="${span - 1}" class="nobal">${b.id ? `No opening balance on the Balances sheet — add a row for ${esc(b.id)} to track this person` : "No employee number, and no Balances row with exactly this name — add the number, or make the name match in both tabs"}</td></tr>`; return; }
     const low = L.current < 0 || L.current - L.booked < 0;
     h += `<tr data-bal="${esc(b.id || b.name)}"><td class="lname"><b>${esc(b.name)}</b><span>${esc([b.id, b.dept].filter(Boolean).join(" · "))}</span></td>
       <td class="open">${L.source === "joiner"
@@ -337,7 +337,7 @@ function updateDays() {
   const key = F.id.value.trim() || F.name.value.trim().toLowerCase();
   const clash = rows.find(x => x !== editing && key && (x.id === key || x.name.toLowerCase() === key) && validISO(x.to) && x.from <= to && x.to >= from);
   if (clash) txt += `. ⚠ This overlaps another leave for this person (${range(clash)}).`;
-  const bi = F.id.value.trim() && balanceOf(F.id.value.trim(), rows.filter(x => x !== editing), TODAY);
+  const bi = (F.id.value.trim() || F.name.value.trim()) && balanceOf(F.id.value.trim(), rows.filter(x => x !== editing), TODAY, F.name.value.trim());
   if (bi) {
     const left = bi.bal - bi.booked - (n || 0);
     txt += `. Balance today ${fmtBal(bi.bal)} days${bi.booked ? `, ${fmtBal(bi.booked)} already booked` : ""}` + (left < 0 ? ` — ⚠ this leave goes ${fmtBal(-left)} days over.` : `, ${fmtBal(left)} left after this leave.`);

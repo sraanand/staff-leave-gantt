@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Staff Leave Gantt</title>
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
 <header class="top">
@@ -50,9 +50,9 @@
   </div>
 </main>
 
-<script src="config.js?v=19"></script>
-<script src="data.js?v=19"></script>
-<script src="shared.js?v=19"></script>
+<script src="config.js?v=20"></script>
+<script src="data.js?v=20"></script>
+<script src="shared.js?v=20"></script>
 <script>
 initTheme();
 const $ = id => document.getElementById(id);
@@ -139,7 +139,7 @@ function render() {
         for (const r of p.leaves) if (s >= r._s && s <= r.to) { if (r.approved) { v = "l"; t = r; break; } if (!v) { v = "p"; t = r; } }
         return [v, t];
       });
-      const bi = p.id ? balanceOf(p.id, allRows, TODAY) : null;
+      const bi = balanceOf(p.id, allRows, TODAY, p.name);
       h += `<tr><td class='bal${bi && bi.bal < 0 ? " neg" : ""}' title='${bi ? `Balance today ${fmtBal(bi.bal)} days${bi.booked ? `, ${fmtBal(bi.booked)} booked ahead` : ""}` : "No balance on file"}'>${bi ? fmtBal(bi.bal) : "–"}</td><th class='name' title='${esc(p.name)} · ${esc(p.id)} · ${esc(p.dept)}'><span class='nm'>${esc(p.name)}</span></th>`;
       st.forEach(([v, r], k) => {
         if (v) away[k]++;

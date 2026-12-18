@@ -105,7 +105,7 @@ const Store = {
       id: String(b["Emp No"] ?? "").trim(), name: String(b["Name"] || "").replace(/\s+/g, " ").trim(),
       dept: String(b["Department"] || "").trim(), bal: parseFloat(b["Balance"]) || 0, asOf: xlDate(b["As of"]) || "2026-10-31",
       adj: parseFloat(b["Not deducted by payroll"]) || 0
-    })).filter(b => b.id);
+    })).filter(b => b.id || b.name);   // rows without an employee number are matched by name
     const sm = r.staff || r.staffMaster || [];
     STAFF = sm.map(x => ({
       id: String(x["Emp No_x002e_"] ?? x["Emp No."] ?? x["Emp No"] ?? "").trim(), name: String(x["Employee Name"] || x["Name"] || "").replace(/\s+/g, " ").trim(),
@@ -161,9 +161,10 @@ const overlapDays = (r, a, b) => {
   return to >= from ? daysBetween(from, to) + 1 : 0;
 };
 // Opening position for one employee: from the Balances sheet, or 0 from the joining date for someone who joined after it
-function openingOf(id) {
-  id = String(id).trim();
-  const b = BALANCES.find(x => x.id === id), st = staffById(id);
+function openingOf(id, name) {
+  id = String(id || "").trim();
+  const st = staffById(id, name), nm = normName(name || (st && st.name));
+  const b = (id && BALANCES.find(x => x.id === id)) || (!id && nm && BALANCES.find(x => !x.id && normName(x.name) === nm)) || undefined;
   if (b) return { bal: b.bal, adj: b.adj || 0, start: b.asOf || BAL_AS_OF, source: "sheet" };
   if (st && st.doj && st.doj > BAL_AS_OF) return { bal: 0, adj: 0, start: toISO(addDays(fromISO(st.doj), -1)), source: "joiner" };
   return null; // employee with no opening balance on file
@@ -178,10 +179,11 @@ function balanceMonths(asOf = BAL_AS_OF, today = toISO(new Date())) {
   return out;
 }
 // Per month: added (2.5 once the month has ended) and taken (approved leave days in that month, up to today)
-function monthlyLedger(id, rows, today = toISO(new Date())) {
-  const o = openingOf(id); if (!o) return null;
-  id = String(id).trim();
-  const mine = rows.filter(r => r.approved && String(r.id).trim() === id && validRange(r));
+function monthlyLedger(id, rows, today = toISO(new Date()), name = "") {
+  const o = openingOf(id, name); if (!o) return null;
+  id = String(id || "").trim();
+  const nm = normName(name);
+  const mine = rows.filter(r => r.approved && validRange(r) && (id ? String(r.id).trim() === id : nm && !String(r.id || "").trim() && normName(r.name) === nm));
   const after = toISO(addDays(fromISO(o.start), 1));
   const months = balanceMonths(BAL_AS_OF, today).map(m => {
     const a = m.start > after ? m.start : after, e = m.end < today ? m.end : today;
@@ -192,11 +194,11 @@ function monthlyLedger(id, rows, today = toISO(new Date())) {
   const current = o.bal - o.adj + months.reduce((n, m) => n + m.added - m.taken, 0);
   return { opening: o.bal, adj: o.adj, source: o.source, start: o.start, months, booked, current };
 }
-function balanceOf(id, rows, today = toISO(new Date())) {
-  const L = monthlyLedger(id, rows, today); if (!L) return null;
+function balanceOf(id, rows, today = toISO(new Date()), name = "") {
+  const L = monthlyLedger(id, rows, today, name); if (!L) return null;
   return { bal: L.current, opening: L.opening, adj: L.adj, booked: L.booked, used: L.months.reduce((n, m) => n + m.taken, 0) };
 }
-const fmtBal = n => (Math.round(n * 2) / 2).toString();
+const fmtBal = n => (Math.round(n * 100) / 100).toString();   // exact, e.g. 3.25
 
 const uid = () => "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
