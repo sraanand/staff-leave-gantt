@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Staff Leave Gantt</title>
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
 <header class="top">
@@ -49,9 +49,9 @@
   </div>
 </main>
 
-<script src="config.js?v=17"></script>
-<script src="data.js?v=17"></script>
-<script src="shared.js?v=17"></script>
+<script src="config.js?v=18"></script>
+<script src="data.js?v=18"></script>
+<script src="shared.js?v=18"></script>
 <script>
 initTheme();
 const $ = id => document.getElementById(id);
@@ -131,7 +131,7 @@ function render() {
 
   const away = days.map(() => 0);
   groups.forEach(([g, ppl]) => {
-    if (grouped) h += `<tr class='grp'><th class='bal'></th><th class='name'>${esc(g)}</th><td colspan='${days.length}'></td></tr>`;
+    if (grouped) h += `<tr class='grp'><th class='bal'></th><th class='name'><span class='gl'>${esc(g)}</span></th><td colspan='${days.length}'></td></tr>`;
     ppl.forEach(p => {
       const st = days.map(s => {
         let v = "", t = null;
@@ -139,7 +139,7 @@ function render() {
         return [v, t];
       });
       const bi = p.id ? balanceOf(p.id, allRows, TODAY) : null;
-      h += `<tr><td class='bal${bi && bi.bal < 0 ? " neg" : ""}' title='${bi ? `Balance today ${fmtBal(bi.bal)} days${bi.booked ? `, ${fmtBal(bi.booked)} booked ahead` : ""}` : "No balance on file"}'>${bi ? fmtBal(bi.bal) : "–"}</td><th class='name' title='${esc(p.name)} · ${esc(p.id)} · ${esc(p.dept)}'>${esc(p.name)}</th>`;
+      h += `<tr><td class='bal${bi && bi.bal < 0 ? " neg" : ""}' title='${bi ? `Balance today ${fmtBal(bi.bal)} days${bi.booked ? `, ${fmtBal(bi.booked)} booked ahead` : ""}` : "No balance on file"}'>${bi ? fmtBal(bi.bal) : "–"}</td><th class='name' title='${esc(p.name)} · ${esc(p.id)} · ${esc(p.dept)}'><span class='nm'>${esc(p.name)}</span></th>`;
       st.forEach(([v, r], k) => {
         if (v) away[k]++;
         const s = v && st[k - 1]?.[0] !== v ? " s" : "", e = v && st[k + 1]?.[0] !== v ? " e" : "";

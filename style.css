@@ -534,3 +534,14 @@ dialog.sheet::backdrop, dialog.viewer::backdrop, dialog.pin-dlg::backdrop, dialo
   .hol-row { padding: 12px 14px; }
 }
 .btn.primary, .fab, .tag.next, .chip.on { color: var(--on-accent); }
+
+/* Gantt names on phone: wrap to two lines instead of cutting off */
+@media (max-width: 640px) {
+  table.g .bal { width: 38px; min-width: 38px; max-width: 38px; padding: 0 6px 0 2px; font-size: 11.5px; }
+  table.g .name { left: 38px; min-width: 128px; max-width: 128px; padding: 0 8px; }
+  table.g tbody tr:not(.grp):not(.tot) .name { white-space: normal; text-overflow: clip; height: 40px; }
+  table.g .nm { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }
+  table.g tbody tr:not(.grp):not(.tot) .day { height: 40px; }
+  table.g tr.grp .name { overflow: visible; }
+  table.g .gl { position: relative; z-index: 1; white-space: nowrap; }
+}
