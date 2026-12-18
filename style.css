@@ -545,3 +545,18 @@ dialog.sheet::backdrop, dialog.viewer::backdrop, dialog.pin-dlg::backdrop, dialo
   table.g tr.grp .name { overflow: visible; }
   table.g .gl { position: relative; z-index: 1; white-space: nowrap; }
 }
+
+/* Live/offline status chip */
+.sync { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 550; color: var(--muted); padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); white-space: nowrap; }
+.sync i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.sync.ok i { background: var(--ok); }
+.sync.busy i { background: var(--accent-2); animation: syncPulse 1s ease-in-out infinite; }
+.sync.fail { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, var(--line)); background: color-mix(in srgb, var(--warn) 7%, var(--surface)); }
+.sync-short { display: none; }
+@keyframes syncPulse { 50% { opacity: .3; } }
+/* Opening balance with its own date */
+table.ledger td.open b { display: block; font-weight: 600; }
+table.ledger td.open small { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+table.ledger td.open small.upd { color: var(--accent-2); font-weight: 600; }
+table.ledger td.inopen { text-align: center; color: var(--muted); font-size: 11.5px; font-style: italic; border-left: 1px solid var(--line); background: color-mix(in srgb, var(--group) 70%, transparent); }
+@media (max-width: 640px) { .sync-long { display: none; } .sync-short { display: inline; } .sync { padding: 4px 8px; font-size: 11px; } }

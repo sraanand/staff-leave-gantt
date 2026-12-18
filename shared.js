@@ -90,11 +90,14 @@ const Store = {
   },
   keep(rows, holidays, balances) {
     let old = {}; try { old = JSON.parse(LS.get(CACHE_KEY)) || {}; } catch (e) {}
-    LS.set(CACHE_KEY, JSON.stringify({ rows, holidays: holidays || old.holidays || [], balances: balances || old.balances || [], staff: STAFF.length ? STAFF : old.staff || [] }));
+    LS.set(CACHE_KEY, JSON.stringify({ rows, holidays: holidays || old.holidays || [], balances: balances || old.balances || [], staff: STAFF.length ? STAFF : old.staff || [], savedAt: balances ? Date.now() : old.savedAt }));
   },
   async refresh() {
     if (!REMOTE) return Store.cached();
-    const r = await Api.call("list");
+    Sync.set("busy");
+    let r;
+    try { r = await Api.call("list"); }
+    catch (err) { Sync.set("fail"); throw err; }
     const rows = (r.leaves || []).map(fromExcel).filter(x => x.uid && x.name);
     const holidays = (r.holidays || []).map(h => ({ date: xlDate(h["Date"]), name: h["Holiday"], tentative: /^yes$/i.test(h["Tentative"] || "") })).filter(h => h.date);
     if (holidays.length) setHolidays(holidays);
@@ -109,6 +112,7 @@ const Store = {
       dept: String(x["Department"] || "").trim(), plant: String(x["Plant"] || "").trim(), title: String(x["Designation"] || "").trim(), doj: xlDate(x["DOJ"])
     })).filter(x => x.name);   // people with no employee number are kept and matched by name
     Store.keep(rows, holidays, BALANCES);
+    Sync.set("ok");
     return rows;
   },
   async upsert(row, rows) {
@@ -348,6 +352,19 @@ function shrinkImage(file, max = 1600) {
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // Theme toggle shared by both pages
+// Shows in the header whether the figures on screen are live from the Excel file or a saved copy
+const Sync = {
+  set(state) {
+    const el = document.getElementById("sync"); if (!el) return;
+    let at = null; try { at = (JSON.parse(LS.get(CACHE_KEY)) || {}).savedAt; } catch (e) {}
+    const t = at ? new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+    const now = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    const txt = { busy: "Updating from Excel…", ok: `Live from Excel · ${now}`, fail: `Excel not reachable · showing copy${t ? " from " + t : ""}` }[state];
+    el.className = "sync " + state; el.hidden = false;
+    el.innerHTML = `<i></i><span class="sync-long">${esc(txt)}</span><span class="sync-short">${state === "ok" ? "Live" : state === "busy" ? "Updating" : "Offline copy"}</span>`;
+    el.title = txt;
+  }
+};
 const initials = n => String(n || "?").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?";
 function initTheme() {
   document.querySelectorAll("[data-today]").forEach(el => el.textContent = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }));
